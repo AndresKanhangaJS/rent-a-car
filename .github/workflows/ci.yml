@@ -65,6 +65,8 @@ jobs:
       - run: npm run types:check
       - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
       - run: npm run test
+        env:
+          LARAVEL_BYPASS_ENV_CHECK: 1   # o Vitest carrega o vite.config; o laravel-vite-plugin bloqueia em CI
       - run: npm run build   # manifest Vite necessário aos testes Inertia
       - run: php artisan test --parallel
       - name: Dependency audit
