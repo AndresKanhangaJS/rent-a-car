@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Modules\Identity\Domain\Enums;
+
+/**
+ * Papéis iniciais (confirmados pelo product owner, 2026-12-14). Um papel por utilizador (ADR 005 revisto).
+ */
+enum Role: string
+{
+    case SystemAdministrator = 'system-administrator';
+    case Management = 'management';
+    case Finance = 'finance';
+    case Auditor = 'auditor';
+    case BranchManager = 'branch-manager';
+    case CounterAgent = 'counter-agent';
+    case FleetTechnician = 'fleet-technician';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::SystemAdministrator => 'Administrador de Sistema',
+            self::Management => 'Direcção',
+            self::Finance => 'Financeiro',
+            self::Auditor => 'Auditor',
+            self::BranchManager => 'Gestor de Delegação',
+            self::CounterAgent => 'Agente de Balcão',
+            self::FleetTechnician => 'Técnico de Frota',
+        };
+    }
+
+    /** Acesso a todas as delegações (sem afectação). */
+    public function isGlobal(): bool
+    {
+        return in_array($this, [self::SystemAdministrator, self::Management, self::Finance, self::Auditor], true);
+    }
+
+    /** MFA obrigatório (D4). */
+    public function requiresMfa(): bool
+    {
+        return in_array($this, [self::SystemAdministrator, self::Management, self::Finance, self::BranchManager], true);
+    }
+
+    /**
+     * Permissões da Fase 0 (secção 9 da especificação). Módulos futuros acrescentam as suas.
+     *
+     * @return list<Permission>
+     */
+    public function permissions(): array
+    {
+        return match ($this) {
+            self::SystemAdministrator => Permission::cases(),
+            self::Management => [Permission::BranchesView],
+            self::Auditor => [Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView],
+            self::BranchManager => [Permission::BranchesView, Permission::UsersView],
+            self::Finance, self::CounterAgent, self::FleetTechnician => [],
+        };
+    }
+
+    /**
+     * @return list<array{value: string, label: string, global: bool}>
+     */
+    public static function options(): array
+    {
+        return array_map(
+            fn (self $role) => ['value' => $role->value, 'label' => $role->label(), 'global' => $role->isGlobal()],
+            self::cases(),
+        );
+    }
+}

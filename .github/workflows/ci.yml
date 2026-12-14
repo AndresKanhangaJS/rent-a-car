@@ -1,0 +1,73 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_DATABASE: rentacar_testing
+          MYSQL_USER: rentacar
+          MYSQL_PASSWORD: secret
+          MYSQL_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-retries=20
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: rentacar_testing
+      DB_USERNAME: root      # testes paralelos criam BDs rentacar_testing_test_N
+      DB_PASSWORD: root
+      REDIS_HOST: 127.0.0.1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, redis, intl, bcmath, gd, zip, pcntl, exif
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: composer-${{ hashFiles('composer.lock') }}
+      - run: composer install --no-interaction --prefer-dist --no-progress
+      - run: npm ci
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Generate Wayfinder routes
+        run: php artisan wayfinder:generate --with-form
+      - name: Lint (PHP + frontend)
+        run: |
+          vendor/bin/pint --parallel --test
+          npm run check
+      - run: npm run types:check
+      - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+      - run: npm run test
+      - run: npm run build   # manifest Vite necessário aos testes Inertia
+      - run: php artisan test --parallel
+      - name: Dependency audit
+        run: |
+          composer audit
+          npm audit --omit=dev --audit-level=high
