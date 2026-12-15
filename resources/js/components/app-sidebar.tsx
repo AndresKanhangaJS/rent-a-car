@@ -5,6 +5,8 @@ import {
     Car,
     CircleDot,
     Calculator,
+    CalendarCheck,
+    CalendarDays,
     CalendarRange,
     Coins,
     Contact,
@@ -17,6 +19,7 @@ import {
     LayoutGrid,
     Layers,
     ScrollText,
+    Settings2,
     ShieldCheck,
     Tags,
     Users,
@@ -38,6 +41,7 @@ import { dashboard } from '@/routes';
 import admin from '@/routes/admin';
 import customers from '@/routes/customers';
 import pricing from '@/routes/pricing';
+import reservations from '@/routes/reservations';
 import fleet from '@/routes/fleet';
 import imports from '@/routes/imports';
 import type { NavItem } from '@/types';
@@ -46,6 +50,30 @@ type GuardedNavItem = NavItem & { permission?: string | string[] };
 
 const mainNavItems: GuardedNavItem[] = [
     { title: 'Painel', href: dashboard(), icon: LayoutGrid },
+];
+
+const reservationNavItems: GuardedNavItem[] = [
+    {
+        title: 'Reservas',
+        href: reservations.index(),
+        icon: CalendarCheck,
+        permission: 'reservations.view',
+    },
+    {
+        title: 'Disponibilidade',
+        href: reservations.availability(),
+        icon: CalendarDays,
+        permission: 'reservations.view',
+    },
+    {
+        title: 'Configuração',
+        href: reservations.settings.edit(),
+        icon: Settings2,
+        permission: [
+            'reservations.settings.manage',
+            'reservations.discount-limits.manage',
+        ],
+    },
 ];
 
 const customerNavItems: GuardedNavItem[] = [
@@ -188,6 +216,7 @@ export function AppSidebar() {
                 !item.permission ||
                 [item.permission].flat().some((p) => can(p)),
         );
+    const reservationItems = visible(reservationNavItems);
     const customerItems = visible(customerNavItems);
     const pricingItems = visible(pricingNavItems);
     const fleetItems = visible(fleetNavItems);
@@ -209,6 +238,9 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <NavMain label="Operação" items={visible(mainNavItems)} />
+                {reservationItems.length > 0 && (
+                    <NavMain label="Reservas" items={reservationItems} />
+                )}
                 {customerItems.length > 0 && (
                     <NavMain label="Clientes" items={customerItems} />
                 )}

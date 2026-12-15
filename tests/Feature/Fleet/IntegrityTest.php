@@ -10,6 +10,7 @@ use App\Modules\Organization\Domain\Models\Branch;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -91,10 +92,14 @@ test('roles without transfer permission see only a transfer summary on the vehic
 });
 
 test('demo seeder registers vehicles with history', function () {
+    Notification::fake();
     $this->seed();
 
     expect(Vehicle::query()->withoutGlobalScopes()->count())->toBe(36)
         ->and(DB::table('vehicle_status_changes')->count())->toBe(36)
         ->and(DB::table('vehicle_odometer_readings')->count())->toBe(36)
-        ->and(User::query()->count())->toBe(6);
+        ->and(User::query()->count())->toBe(7)
+        // Reservas de demonstração (Fase 4): confirmadas e pendentes, criadas pelas Actions.
+        ->and(DB::table('reservations')->where('status', 'confirmed')->count())->toBeGreaterThan(0)
+        ->and(DB::table('reservations')->where('status', 'pending')->count())->toBeGreaterThan(0);
 });

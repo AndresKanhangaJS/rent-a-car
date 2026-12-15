@@ -46,6 +46,13 @@ enum Permission: string
     case PricingCurrenciesManage = 'pricing.currencies.manage';
     case PricingImport = 'pricing.import';
 
+    case ReservationsView = 'reservations.view';
+    case ReservationsCreate = 'reservations.create';
+    case ReservationsUpdate = 'reservations.update';
+    case ReservationsCancel = 'reservations.cancel';
+    case ReservationsSettingsManage = 'reservations.settings.manage';
+    case ReservationsDiscountLimitsManage = 'reservations.discount-limits.manage';
+
     public function label(): string
     {
         return match ($this) {
@@ -83,6 +90,12 @@ enum Permission: string
             self::PricingTaxesManage => 'Gerir taxas de imposto',
             self::PricingCurrenciesManage => 'Gerir moedas',
             self::PricingImport => 'Importar preços',
+            self::ReservationsView => 'Ver reservas e disponibilidade',
+            self::ReservationsCreate => 'Criar reservas',
+            self::ReservationsUpdate => 'Alterar e confirmar reservas',
+            self::ReservationsCancel => 'Cancelar reservas e registar não comparência',
+            self::ReservationsSettingsManage => 'Configurar reservas da delegação',
+            self::ReservationsDiscountLimitsManage => 'Gerir limites de desconto',
         };
     }
 

@@ -6,6 +6,7 @@ use App\Modules\Fleet\FleetServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Organization\OrganizationServiceProvider;
 use App\Modules\Pricing\PricingServiceProvider;
+use App\Modules\Reservations\ReservationsServiceProvider;
 use App\Modules\Shared\SharedServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
@@ -23,4 +24,5 @@ return [
     FleetServiceProvider::class,
     CustomersServiceProvider::class,
     PricingServiceProvider::class,
+    ReservationsServiceProvider::class,
 ];
