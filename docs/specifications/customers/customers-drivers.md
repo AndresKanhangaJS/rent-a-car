@@ -130,15 +130,15 @@ Notas:
 
 Conforme D13 e D7 (product owner). Técnico de Frota sem acesso.
 
-| Permissão                        | Papéis                                                                                          | Âmbito                  |
-| -------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
-| `customers.view`                 | Administrador, Direcção, Financeiro, Auditor, Gestor, Balcão                                    | global / delegação (D1) |
-| `customers.create`               | Administrador, Direcção, Gestor, Balcão                                                         | global / delegação      |
-| `customers.update`               | Administrador, Direcção, Gestor, Balcão                                                         | global / delegação      |
-| `customers.update-fiscal`        | Administrador, Direcção, Gestor, Balcão, Financeiro (só NIF, morada, denominação)               | global / delegação      |
-| `customers.block`                | Administrador, Direcção, Gestor                                                                 | global / delegação (D7) |
-| `customers.import`               | Administrador, Direcção                                                                         | global                  |
-| `customers.block-reasons.manage` | Administrador, Direcção                                                                         | global                  |
+| Permissão                        | Papéis                                                                            | Âmbito                  |
+| -------------------------------- | --------------------------------------------------------------------------------- | ----------------------- |
+| `customers.view`                 | Administrador, Direcção, Financeiro, Auditor, Gestor, Balcão                      | global / delegação (D1) |
+| `customers.create`               | Administrador, Direcção, Gestor, Balcão                                           | global / delegação      |
+| `customers.update`               | Administrador, Direcção, Gestor, Balcão                                           | global / delegação      |
+| `customers.update-fiscal`        | Administrador, Direcção, Gestor, Balcão, Financeiro (só NIF, morada, denominação) | global / delegação      |
+| `customers.block`                | Administrador, Direcção, Gestor                                                   | global / delegação (D7) |
+| `customers.import`               | Administrador, Direcção                                                           | global                  |
+| `customers.block-reasons.manage` | Administrador, Direcção                                                           | global                  |
 
 ## 10. Validações
 
