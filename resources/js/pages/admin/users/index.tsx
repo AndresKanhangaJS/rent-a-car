@@ -228,7 +228,7 @@ export default function UsersIndex({
                                             </div>
                                         </TableCell>
                                         <TableCell className="hidden md:table-cell">
-                                            {user.role_label ?? '—'}
+                                            {user.role_label ?? '-'}
                                         </TableCell>
                                         <TableCell className="hidden max-w-64 lg:table-cell">
                                             {user.is_global ? (
@@ -239,7 +239,7 @@ export default function UsersIndex({
                                                 <span className="line-clamp-2">
                                                     {user.branches
                                                         ?.map((b) => b.name)
-                                                        .join(', ') || '—'}
+                                                        .join(', ') || '-'}
                                                 </span>
                                             )}
                                         </TableCell>

@@ -46,7 +46,7 @@ export default function CustomerForm({
                     title={title}
                     description={
                         editing
-                            ? `${customer.type_label} · o tipo e a delegação não podem ser alterados.`
+                            ? `${customer.type_label}. O tipo e a delegação não podem ser alterados.`
                             : 'Pesquise primeiro pelo documento ou NIF para evitar duplicados.'
                     }
                 />

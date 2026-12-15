@@ -33,3 +33,15 @@ arch('fleet and customers actions expose a handle method')
 arch('customers module does not depend on fleet internals')
     ->expect('App\Modules\Customers')
     ->not->toUse('App\Modules\Fleet');
+
+arch('pricing domain does not depend on HTTP')
+    ->expect('App\\Modules\\Pricing\\Domain')
+    ->not->toUse(['Illuminate\\Http', 'Inertia']);
+
+arch('pricing actions expose a handle method')
+    ->expect('App\\Modules\\Pricing\\Application\\Actions')
+    ->toHaveMethod('handle');
+
+arch('pricing uses fleet and customers only through their public actions')
+    ->expect('App\\Modules\\Pricing')
+    ->not->toUse(['App\\Modules\\Fleet\\Domain', 'App\\Modules\\Customers\\Domain']);

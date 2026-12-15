@@ -37,7 +37,7 @@ export default function BranchForm({
                     title={title}
                     description={
                         editing
-                            ? `Código ${branch.code} — não pode ser alterado.`
+                            ? `Código ${branch.code}. Não pode ser alterado.`
                             : 'Registe um novo polo ou delegação.'
                     }
                 />

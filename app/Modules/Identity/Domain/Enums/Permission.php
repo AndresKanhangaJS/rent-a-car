@@ -39,6 +39,13 @@ enum Permission: string
     case CustomersImport = 'customers.import';
     case CustomerBlockReasonsManage = 'customers.block-reasons.manage';
 
+    case PricingView = 'pricing.view';
+    case PricingManage = 'pricing.manage';
+    case PricingAgreementsManage = 'pricing.agreements.manage';
+    case PricingTaxesManage = 'pricing.taxes.manage';
+    case PricingCurrenciesManage = 'pricing.currencies.manage';
+    case PricingImport = 'pricing.import';
+
     public function label(): string
     {
         return match ($this) {
@@ -70,6 +77,12 @@ enum Permission: string
             self::CustomersBlock => 'Bloquear e desbloquear clientes',
             self::CustomersImport => 'Importar clientes',
             self::CustomerBlockReasonsManage => 'Gerir motivos de bloqueio',
+            self::PricingView => 'Ver preços e fazer cotações',
+            self::PricingManage => 'Gerir tarifários, épocas, extras e configuração',
+            self::PricingAgreementsManage => 'Gerir acordos corporativos',
+            self::PricingTaxesManage => 'Gerir taxas de imposto',
+            self::PricingCurrenciesManage => 'Gerir moedas',
+            self::PricingImport => 'Importar preços',
         };
     }
 
@@ -79,6 +92,7 @@ enum Permission: string
             'administration' => 'Administração',
             'fleet' => 'Frota',
             'customers' => 'Clientes',
+            'pricing' => 'Preços',
             default => 'Sistema',
         };
     }

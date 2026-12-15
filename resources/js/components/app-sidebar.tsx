@@ -4,7 +4,14 @@ import {
     Building2,
     Car,
     CircleDot,
+    Calculator,
+    CalendarRange,
+    Coins,
     Contact,
+    Handshake,
+    PackagePlus,
+    Percent,
+    Receipt,
     OctagonX,
     FileUp,
     LayoutGrid,
@@ -30,6 +37,7 @@ import { useCan } from '@/hooks/use-can';
 import { dashboard } from '@/routes';
 import admin from '@/routes/admin';
 import customers from '@/routes/customers';
+import pricing from '@/routes/pricing';
 import fleet from '@/routes/fleet';
 import imports from '@/routes/imports';
 import type { NavItem } from '@/types';
@@ -52,6 +60,51 @@ const customerNavItems: GuardedNavItem[] = [
         href: customers.blockReasons.index(),
         icon: OctagonX,
         permission: 'customers.block-reasons.manage',
+    },
+];
+
+const pricingNavItems: GuardedNavItem[] = [
+    {
+        title: 'Simulador de cotação',
+        href: pricing.quote.show(),
+        icon: Calculator,
+        permission: 'pricing.view',
+    },
+    {
+        title: 'Tarifários',
+        href: pricing.ratePlans.index(),
+        icon: Receipt,
+        permission: 'pricing.view',
+    },
+    {
+        title: 'Épocas',
+        href: pricing.seasons.index(),
+        icon: CalendarRange,
+        permission: 'pricing.view',
+    },
+    {
+        title: 'Extras',
+        href: pricing.extras.index(),
+        icon: PackagePlus,
+        permission: 'pricing.view',
+    },
+    {
+        title: 'Acordos corporativos',
+        href: pricing.agreements.index(),
+        icon: Handshake,
+        permission: 'pricing.view',
+    },
+    {
+        title: 'Impostos',
+        href: pricing.taxRates.index(),
+        icon: Percent,
+        permission: 'pricing.view',
+    },
+    {
+        title: 'Moedas',
+        href: pricing.currencies.index(),
+        icon: Coins,
+        permission: 'pricing.view',
     },
 ];
 
@@ -95,6 +148,7 @@ const fleetNavItems: GuardedNavItem[] = [
             'fleet.categories.manage',
             'fleet.catalog.manage',
             'customers.import',
+            'pricing.import',
         ],
     },
 ];
@@ -135,6 +189,7 @@ export function AppSidebar() {
                 [item.permission].flat().some((p) => can(p)),
         );
     const customerItems = visible(customerNavItems);
+    const pricingItems = visible(pricingNavItems);
     const fleetItems = visible(fleetNavItems);
     const adminItems = visible(adminNavItems);
 
@@ -156,6 +211,9 @@ export function AppSidebar() {
                 <NavMain label="Operação" items={visible(mainNavItems)} />
                 {customerItems.length > 0 && (
                     <NavMain label="Clientes" items={customerItems} />
+                )}
+                {pricingItems.length > 0 && (
+                    <NavMain label="Preços" items={pricingItems} />
                 )}
                 {fleetItems.length > 0 && (
                     <NavMain label="Frota" items={fleetItems} />

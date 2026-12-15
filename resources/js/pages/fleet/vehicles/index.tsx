@@ -190,9 +190,10 @@ export default function VehiclesIndex({
                                                 {vehicle.model?.name}
                                             </div>
                                             <div className="text-xs text-muted-foreground">
-                                                {vehicle.year} ·{' '}
-                                                {vehicle.fuel_type_label} ·{' '}
-                                                {vehicle.transmission_label}
+                                                {vehicle.year},{' '}
+                                                {vehicle.fuel_type_label.toLowerCase()}
+                                                ,{' '}
+                                                {vehicle.transmission_label.toLowerCase()}
                                             </div>
                                         </TableCell>
                                         <TableCell className="hidden md:table-cell">

@@ -187,8 +187,8 @@ export default function BranchesIndex({
                                             {branch.province_label}
                                             {branch.municipality && (
                                                 <span className="text-muted-foreground">
-                                                    {' '}
-                                                    · {branch.municipality}
+                                                    {', '}
+                                                    {branch.municipality}
                                                 </span>
                                             )}
                                         </TableCell>

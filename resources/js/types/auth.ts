@@ -15,7 +15,7 @@ export type RoleSummary = {
 export type Auth = {
     user: User;
     role: RoleSummary | null;
-    /** Só para mostrar/esconder UI — a autorização real é feita no servidor. */
+    /** Só para mostrar/esconder UI; a autorização real é feita no servidor. */
     permissions: string[];
     branches: { id: number; code: string; name: string }[];
     activeBranch: { id: number; code: string; name: string } | null;

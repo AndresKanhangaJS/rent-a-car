@@ -85,7 +85,7 @@ class CustomerController extends Controller
         $warnings = $blockedElsewhere->handle($customer);
         Inertia::flash('toast', $warnings === []
             ? ['type' => 'success', 'message' => "Cliente {$customer->name} registado."]
-            : ['type' => 'warning', 'message' => 'Cliente registado. Atenção — bloqueado noutra delegação: '.implode('; ', $warnings)]);
+            : ['type' => 'warning', 'message' => 'Cliente registado, mas está bloqueado noutra delegação: '.implode('; ', $warnings)]);
 
         return to_route('customers.show', $customer);
     }

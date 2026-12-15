@@ -167,7 +167,7 @@ export default function CustomersIndex({
                                                     {c.individual
                                                         ?.id_document_number ??
                                                         c.nif ??
-                                                        '—'}
+                                                        '-'}
                                                 </span>
                                                 {expiry && (
                                                     <StatusBadge

@@ -236,10 +236,10 @@ export default function AuditIndex({
                                                 )}
                                             </TableCell>
                                             <TableCell className="hidden font-mono text-xs lg:table-cell">
-                                                {entry.subject ?? '—'}
+                                                {entry.subject ?? '-'}
                                             </TableCell>
                                             <TableCell className="hidden font-mono text-xs lg:table-cell">
-                                                {entry.ip_address ?? '—'}
+                                                {entry.ip_address ?? '-'}
                                             </TableCell>
                                             <TableCell>
                                                 <Button
@@ -344,11 +344,11 @@ function EntryDetail({ entry }: { entry: Entry }) {
                 )}
                 <dt>IP</dt>
                 <dd className="font-mono text-foreground">
-                    {entry.ip_address ?? '—'}
+                    {entry.ip_address ?? '-'}
                 </dd>
                 <dt>Agente</dt>
                 <dd className="break-all text-foreground">
-                    {entry.user_agent ?? '—'}
+                    {entry.user_agent ?? '-'}
                 </dd>
             </dl>
         </div>
@@ -357,7 +357,7 @@ function EntryDetail({ entry }: { entry: Entry }) {
 
 function display(value: unknown): string {
     if (value === null || value === undefined) {
-        return '—';
+        return '-';
     }
 
     if (

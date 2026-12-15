@@ -40,7 +40,7 @@ class UserInvitation extends Notification implements ShouldQueue
         $hours = (int) round((int) config('auth.passwords.invitations.expire') / 60);
 
         return (new MailMessage)
-            ->subject('Convite de acesso — '.config('app.name'))
+            ->subject('Convite de acesso ao '.config('app.name'))
             ->greeting("Olá {$notifiable->name},")
             ->line('Foi criada uma conta para si no sistema de gestão '.config('app.name').'.')
             ->line('Para activar o acesso, defina a sua password:')

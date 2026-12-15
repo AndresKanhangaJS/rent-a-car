@@ -28,7 +28,7 @@ class MfaEnrolmentLink extends Notification implements ShouldQueue
         $url = URL::temporarySignedRoute('mfa-enrolment.verify', now()->addMinutes(MfaEnrolment::MINUTES), ['user' => $notifiable->id]);
 
         return (new MailMessage)
-            ->subject('Configurar autenticação em dois passos — '.config('app.name'))
+            ->subject('Configure a autenticação em dois passos no '.config('app.name'))
             ->greeting("Olá {$notifiable->name},")
             ->line('O seu perfil exige autenticação em dois passos (MFA). Para a configurar, abra o link abaixo no mesmo browser onde iniciou sessão:')
             ->action('Configurar MFA', $url)

@@ -154,8 +154,8 @@ export default function UserForm({
                                                     {r.global && (
                                                         <span className="text-muted-foreground">
                                                             {' '}
-                                                            · todas as
-                                                            delegações
+                                                            (todas as
+                                                            delegações)
                                                         </span>
                                                     )}
                                                 </SelectItem>

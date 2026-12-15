@@ -62,7 +62,7 @@ export default function CategoriesIndex({
             <div className="flex flex-col gap-6 p-4 md:p-6">
                 <PageHeader
                     title="Categorias de viatura"
-                    description="Código próprio e, opcionalmente, código ACRISS. Categorias com viaturas não se eliminam — desactivam-se."
+                    description="Código próprio e, opcionalmente, código ACRISS. Categorias com viaturas não se eliminam, desactivam-se."
                     actions={
                         <div className="flex flex-wrap gap-2">
                             <ImportDialog
@@ -124,7 +124,7 @@ export default function CategoriesIndex({
                                             )}
                                         </TableCell>
                                         <TableCell className="hidden font-mono text-xs md:table-cell">
-                                            {c.acriss_code ?? '—'}
+                                            {c.acriss_code ?? '-'}
                                         </TableCell>
                                         <TableCell className="hidden tabular-nums sm:table-cell">
                                             {c.vehicles_count}

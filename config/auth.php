@@ -123,7 +123,7 @@ return [
 
     /*
     | D4 / RF-11: MFA obrigatório para papéis privilegiados. Só deve ser desligado em desenvolvimento
-    | local (MFA_ENFORCED=false no .env); por defeito — e em produção — fica activo.
+    | local (MFA_ENFORCED=false no .env); por defeito, e em produção, fica activo.
     */
     'mfa_enforced' => (bool) env('MFA_ENFORCED', true),
 

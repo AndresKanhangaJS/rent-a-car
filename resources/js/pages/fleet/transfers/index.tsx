@@ -188,7 +188,7 @@ export default function TransfersIndex({
                                                     Saída{' '}
                                                     {formatKm(t.dispatch_km)}
                                                     {t.receive_km !== null &&
-                                                        ` · Chegada ${formatKm(t.receive_km)}`}
+                                                        `, chegada com ${formatKm(t.receive_km)}`}
                                                 </div>
                                             )}
                                         </TableCell>

@@ -32,12 +32,12 @@ export default function ImportShow({
 
     return (
         <>
-            <Head title={`Importação · ${record.original_name}`} />
+            <Head title={`Importação de ${record.original_name}`} />
 
             <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 md:p-6">
                 <PageHeader
                     title={record.original_name}
-                    description={`${record.type_label} · carregado em ${formatDateTime(record.created_at)}`}
+                    description={`${record.type_label}, carregado em ${formatDateTime(record.created_at)}`}
                     actions={
                         <StatusBadge tone={importStatus[record.status].tone}>
                             {importStatus[record.status].label}
@@ -97,10 +97,10 @@ export default function ImportShow({
                                     {record.errors.map((e, index) => (
                                         <TableRow key={index}>
                                             <TableCell className="tabular-nums">
-                                                {e.line || '—'}
+                                                {e.line || '-'}
                                             </TableCell>
                                             <TableCell>
-                                                {e.column || '—'}
+                                                {e.column || '-'}
                                             </TableCell>
                                             <TableCell>{e.message}</TableCell>
                                         </TableRow>

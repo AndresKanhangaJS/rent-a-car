@@ -89,7 +89,7 @@ export default function CustomerShow({
             <div className="flex flex-col gap-6 p-4 md:p-6">
                 <PageHeader
                     title={customer.name}
-                    description={`${customer.type_label} · ${customer.branch?.name ?? ''}`}
+                    description={`${customer.type_label}, delegação ${customer.branch?.name ?? ''}`}
                     actions={
                         <div className="flex flex-wrap gap-2">
                             {customer.can.block &&
@@ -198,22 +198,22 @@ export default function CustomerShow({
                             )}
                             <Item label="NIF">
                                 <span className="font-mono">
-                                    {customer.nif ?? '—'}
+                                    {customer.nif ?? '-'}
                                 </span>
                             </Item>
                             <Item label="Telefone">{customer.phone}</Item>
                             <Item label="Email" wide>
-                                {customer.email ?? '—'}
+                                {customer.email ?? '-'}
                             </Item>
                             {co && (
                                 <>
                                     <Item label="Nome comercial">
-                                        {co.trade_name ?? '—'}
+                                        {co.trade_name ?? '-'}
                                     </Item>
                                     <Item label="Contacto">
                                         {co.contact_name}
                                         {co.contact_phone &&
-                                            ` · ${co.contact_phone}`}
+                                            `, ${co.contact_phone}`}
                                     </Item>
                                 </>
                             )}
@@ -282,7 +282,7 @@ export default function CustomerShow({
                                                 <span className="font-mono">
                                                     {d.licence_number}
                                                 </span>{' '}
-                                                ({d.licence_country}) · válida
+                                                ({d.licence_country}), válida
                                                 até{' '}
                                                 {formatDate(
                                                     d.licence_expires_on,
@@ -341,12 +341,12 @@ export default function CustomerShow({
                                             {b.notes && (
                                                 <span className="text-muted-foreground">
                                                     {' '}
-                                                    — {b.notes}
+                                                    ({b.notes})
                                                 </span>
                                             )}
                                         </div>
                                         <div className="text-xs text-muted-foreground">
-                                            {formatDateTime(b.created_at)} ·{' '}
+                                            {formatDateTime(b.created_at)}, por{' '}
                                             {b.author ?? 'Sistema'}
                                         </div>
                                     </li>

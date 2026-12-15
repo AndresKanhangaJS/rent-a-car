@@ -55,6 +55,12 @@ enum Role: string
             Permission::CategoriesManage, Permission::CatalogManage, Permission::StatusesManage,
         ];
 
+        // Spec Preços §9 (P10).
+        $pricingHq = [
+            Permission::PricingView, Permission::PricingManage, Permission::PricingAgreementsManage,
+            Permission::PricingTaxesManage, Permission::PricingCurrenciesManage, Permission::PricingImport,
+        ];
+
         // Spec Clientes §9 (D7, D13).
         $customersHq = [
             Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
@@ -63,12 +69,13 @@ enum Role: string
 
         return match ($this) {
             self::SystemAdministrator => Permission::cases(),
-            self::Management => [Permission::BranchesView, ...$fleetHq, ...$customersHq],
-            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal],
+            self::Management => [Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq],
+            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView],
             self::Auditor => [
                 Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
                 Permission::VehiclesView, Permission::TransfersView,
                 Permission::CustomersView,
+                Permission::PricingView,
             ],
             self::BranchManager => [
                 Permission::BranchesView, Permission::UsersView,
@@ -76,10 +83,12 @@ enum Role: string
                 Permission::TransfersView, Permission::TransfersDispatch, Permission::TransfersReceive,
                 Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
                 Permission::CustomersBlock,
+                Permission::PricingView, Permission::PricingManage, Permission::PricingAgreementsManage, Permission::PricingImport,
             ],
             self::CounterAgent => [
                 Permission::VehiclesView,
                 Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
+                Permission::PricingView,
             ],
             self::FleetTechnician => [
                 Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,

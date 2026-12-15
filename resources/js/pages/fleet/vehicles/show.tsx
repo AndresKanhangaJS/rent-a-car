@@ -72,7 +72,7 @@ export default function VehicleShow({
     nextStatuses: VehicleStatus[];
     transferBranches: Option[];
 }) {
-    const title = `${vehicle.plate} · ${vehicle.model?.make ?? ''} ${vehicle.model?.name ?? ''}`;
+    const title = `${vehicle.plate}, ${vehicle.model?.make ?? ''} ${vehicle.model?.name ?? ''}`;
     const isAvailable = vehicle.status?.code === 'available';
 
     return (
@@ -82,7 +82,7 @@ export default function VehicleShow({
             <div className="flex flex-col gap-6 p-4 md:p-6">
                 <PageHeader
                     title={title}
-                    description={`${vehicle.category?.name ?? ''} · ${vehicle.branch?.name ?? ''}`}
+                    description={`${vehicle.category?.name ?? ''}, delegação ${vehicle.branch?.name ?? ''}`}
                     actions={
                         <div className="flex flex-wrap gap-2">
                             {vehicle.can.change_status &&
@@ -149,7 +149,7 @@ export default function VehicleShow({
                             </Item>
                             <Item label="Propriedade">
                                 {vehicle.ownership_label}
-                                {vehicle.lessor && ` · ${vehicle.lessor}`}
+                                {vehicle.lessor && ` (${vehicle.lessor})`}
                             </Item>
                             {vehicle.retired_on && (
                                 <Item label="Abatida em">
