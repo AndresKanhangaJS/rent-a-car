@@ -12,6 +12,8 @@ export type Props = {
     canManageTwoFactor?: boolean;
     requiresConfirmation?: boolean;
     twoFactorEnabled?: boolean;
+    /** Falso para papéis com MFA obrigatório (RN-12). */
+    canDisableTwoFactor?: boolean;
 };
 
 export default function ManageTwoFactor(props: Props) {
@@ -59,19 +61,26 @@ export default function ManageTwoFactor(props: Props) {
                         compatível com TOTP no seu telemóvel.
                     </p>
 
-                    <div className="relative inline">
-                        <Form {...disable.form()}>
-                            {({ processing }) => (
-                                <Button
-                                    variant="destructive"
-                                    type="submit"
-                                    disabled={processing}
-                                >
-                                    Desactivar 2FA
-                                </Button>
-                            )}
-                        </Form>
-                    </div>
+                    {(props.canDisableTwoFactor ?? true) ? (
+                        <div className="relative inline">
+                            <Form {...disable.form()}>
+                                {({ processing }) => (
+                                    <Button
+                                        variant="destructive"
+                                        type="submit"
+                                        disabled={processing}
+                                    >
+                                        Desactivar 2FA
+                                    </Button>
+                                )}
+                            </Form>
+                        </div>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            O seu perfil exige autenticação em dois passos, pelo
+                            que não pode ser desactivada.
+                        </p>
+                    )}
 
                     <TwoFactorRecoveryCodes
                         recoveryCodesList={recoveryCodesList}

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Settings;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\PasswordUpdateRequest;
 use App\Http\Requests\Settings\TwoFactorAuthenticationRequest;
+use App\Modules\Identity\Application\MfaEnrolment;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Validation\Rules\Password;
 use Inertia\Inertia;
@@ -38,6 +39,8 @@ class SecurityController extends Controller
                     ->all()
                 : [],
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            // RN-12: papéis com MFA obrigatório não podem desactivar o 2FA.
+            'canDisableTwoFactor' => ! MfaEnrolment::enforcedFor($request->user()),
         ];
 
         if (Features::canManageTwoFactorAuthentication()) {

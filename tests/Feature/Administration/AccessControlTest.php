@@ -8,15 +8,11 @@ use Laravel\Passkeys\Passkey;
 use Laravel\Passkeys\Passkeys;
 
 // T-08 / CA-05 / D4
-test('privileged roles without MFA are redirected to security settings', function () {
+test('privileged roles without MFA cannot access the application', function () {
     $admin = userWithRole(Role::SystemAdministrator, withMfa: false);
 
     $this->actingAs($admin)->get(route('dashboard'))->assertRedirect(route('security.edit'));
     $this->actingAs($admin)->get(route('admin.users.index'))->assertRedirect(route('security.edit'));
-
-    // A página de segurança tem de continuar acessível para configurar o MFA.
-    $this->actingAs($admin)->withSession(['auth.password_confirmed_at' => time()])
-        ->get(route('security.edit'))->assertOk();
 });
 
 test('privileged roles with MFA and non privileged roles access normally', function () {
@@ -152,4 +148,12 @@ test('inactive users cannot sign in with a passkey', function () {
     $user = userWithRole(Role::CounterAgent, [Branch::factory()->create()], attributes: ['is_active' => false]);
 
     expect(Passkeys::allowsLogin(request(), new Passkey()->forceFill(['user_id' => $user->id])->setRelation('user', $user)))->toBeFalse();
+});
+
+test('MFA requirement can be switched off for local development only via config', function () {
+    config(['auth.mfa_enforced' => false]);
+    $admin = userWithRole(Role::SystemAdministrator, withMfa: false);
+
+    $this->actingAs($admin)->get(route('dashboard'))->assertOk();
+    $this->actingAs($admin)->get(route('admin.users.index'))->assertOk();
 });

@@ -5,6 +5,7 @@ namespace App\Modules\Identity\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Identity\Application\Actions\SendInvitation;
+use App\Modules\Identity\Application\MfaEnrolment;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -50,6 +51,9 @@ class InvitationController extends Controller
                 ])->save();
 
                 event(new PasswordReset($user));
+
+                // RN-12: o token do convite prova a posse do email → pode configurar o MFA nesta sessão.
+                app(MfaEnrolment::class)->grant($user);
             },
         );
 

@@ -4,6 +4,7 @@ use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Modules\Audit\Application\RecordAccessDenied;
 use App\Modules\Identity\Http\Middleware\EnsureUserIsActive;
+use App\Modules\Identity\Http\Middleware\GuardMfaEnrolment;
 use App\Modules\Identity\Http\Middleware\ThrottlePasswordRecovery;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [
             EnsureUserIsActive::class,
             ThrottlePasswordRecovery::class,
+            GuardMfaEnrolment::class,
             HandleAppearance::class,
             HandleInertiaRequests::class,
             AddLinkHeadersForPreloadedAssets::class,

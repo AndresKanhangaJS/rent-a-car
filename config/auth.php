@@ -121,6 +121,19 @@ return [
     |
     */
 
+    /*
+    | D4 / RF-11: MFA obrigatório para papéis privilegiados. Só deve ser desligado em desenvolvimento
+    | local (MFA_ENFORCED=false no .env); por defeito — e em produção — fica activo.
+    */
+    'mfa_enforced' => (bool) env('MFA_ENFORCED', true),
+
+    /*
+    | RN-12: a configuração inicial do MFA exige prova de posse do email (convite aceite ou link enviado
+    | por email). Suspenso por decisão do product owner (2026-12-15) enquanto os emails são fictícios;
+    | activar antes de produção.
+    */
+    'mfa_enrolment_email_proof' => (bool) env('MFA_ENROLMENT_EMAIL_PROOF', false),
+
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
 ];

@@ -49,19 +49,20 @@ Fornecer a base organizacional e de segurança de todo o sistema: delegações (
 
 ## 5. Regras de negócio
 
-| ID    | Regra                                                                                                   | Fonte                                                        |
-| ----- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| RN-01 | Existe uma única empresa; todas as delegações lhe pertencem                                             | Product owner, 2026-12-14                                    |
-| RN-02 | Código da delegação único, imutável após criação (referenciado em documentos e relatórios)              | Proposta técnica                                             |
-| RN-03 | Exactamente uma delegação marcada como sede                                                             | Proposta — confirmar                                         |
-| RN-04 | Delegações e utilizadores nunca são eliminados, apenas desactivados (integridade histórica e auditoria) | Proposta técnica (já aplicado: sem auto-eliminação de conta) |
-| RN-05 | Não é possível desactivar uma delegação com utilizadores activos cuja única delegação seja essa         | Proposta — confirmar                                         |
-| RN-06 | Um utilizador pode estar afecto a uma ou mais delegações; papéis globais acedem a todas                 | Product owner, 2026-12-14                                    |
-| RN-07 | Cada utilizador tem um papel; o papel define **o que** pode fazer, as delegações definem **onde**       | Product owner, 2026-12-14                                    |
-| RN-08 | Um utilizador não pode alterar o próprio papel, delegações nem desactivar-se                            | Proposta técnica                                             |
-| RN-09 | Tem de existir sempre pelo menos um Administrador de Sistema activo                                     | Proposta técnica                                             |
-| RN-10 | Email único (case-insensitive) e usado como login                                                       | Já implementado                                              |
-| RN-11 | Utilizador desactivado não consegue autenticar-se; mensagem genérica (não revelar estado da conta)      | Proposta técnica (OWASP)                                     |
+| ID    | Regra                                                                                                                                                                                                 | Fonte                                                                                                                                                                                          |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| RN-01 | Existe uma única empresa; todas as delegações lhe pertencem                                                                                                                                           | Product owner, 2026-12-14                                                                                                                                                                      |
+| RN-02 | Código da delegação único, imutável após criação (referenciado em documentos e relatórios)                                                                                                            | Proposta técnica                                                                                                                                                                               |
+| RN-03 | Exactamente uma delegação marcada como sede                                                                                                                                                           | Proposta — confirmar                                                                                                                                                                           |
+| RN-04 | Delegações e utilizadores nunca são eliminados, apenas desactivados (integridade histórica e auditoria)                                                                                               | Proposta técnica (já aplicado: sem auto-eliminação de conta)                                                                                                                                   |
+| RN-05 | Não é possível desactivar uma delegação com utilizadores activos cuja única delegação seja essa                                                                                                       | Proposta — confirmar                                                                                                                                                                           |
+| RN-06 | Um utilizador pode estar afecto a uma ou mais delegações; papéis globais acedem a todas                                                                                                               | Product owner, 2026-12-14                                                                                                                                                                      |
+| RN-07 | Cada utilizador tem um papel; o papel define **o que** pode fazer, as delegações definem **onde**                                                                                                     | Product owner, 2026-12-14                                                                                                                                                                      |
+| RN-08 | Um utilizador não pode alterar o próprio papel, delegações nem desactivar-se                                                                                                                          | Proposta técnica                                                                                                                                                                               |
+| RN-09 | Tem de existir sempre pelo menos um Administrador de Sistema activo                                                                                                                                   | Proposta técnica                                                                                                                                                                               |
+| RN-10 | Email único (case-insensitive) e usado como login                                                                                                                                                     | Já implementado                                                                                                                                                                                |
+| RN-11 | Utilizador desactivado não consegue autenticar-se; mensagem genérica (não revelar estado da conta)                                                                                                    | Proposta técnica (OWASP)                                                                                                                                                                       |
+| RN-12 | A configuração inicial do MFA exige prova de posse do email (convite aceite ou link de 30 min enviado por email); a password sozinha não basta. Papéis com MFA obrigatório não podem desactivar o 2FA | Proposta técnica aprovada — product owner, 2026-12-15. **Prova de email suspensa** (2026-12-15) enquanto os emails são fictícios: `MFA_ENROLMENT_EMAIL_PROOF=false`; activar antes de produção |
 
 ## 6. Fluxos operacionais
 
@@ -70,7 +71,7 @@ Fornecer a base organizacional e de segurança de todo o sistema: delegações (
 1. Administrador preenche nome, email, papel, delegações.
 2. Sistema cria conta sem password utilizável, estado `active`, e envia email de convite (link assinado, validade 72 h).
 3. Utilizador define password (política ADR 005) → email marcado como verificado.
-4. Se o papel exige MFA, no primeiro login é obrigado a configurar TOTP (passkey sozinha não conta — ADR 005).
+4. Se o papel exige MFA, no primeiro login é obrigado a configurar TOTP (passkey sozinha não conta — ADR 005). Após aceitar o convite, a configuração é permitida na mesma sessão do browser durante 30 min; fora disso (ex.: administrador criado por consola, ou sessão nova), o sistema envia um link de configuração para o email (RN-12 — prova de email actualmente suspensa: o utilizador é encaminhado directamente para configurar o TOTP).
 
 **Desactivação**: Administrador desactiva → sessões do utilizador invalidadas → tentativas de login falham com mensagem genérica → evento auditado.
 
@@ -167,21 +168,23 @@ Papéis (confirmados, D1):
 - [ ] CA-08 — Dado um utilizador, quando tenta alterar o próprio papel ou desactivar-se, então recebe 403.
 - [ ] CA-09 — Listagens paginadas, pesquisáveis e ordenáveis, sem N+1 (verificado por teste com `shouldBeStrict`).
 - [ ] CA-10 — Navegação mostra apenas módulos permitidos ao utilizador.
+- [ ] CA-11 — Dado um papel com MFA obrigatório sem MFA, quando faz login apenas com password (sem ter aceite o convite nessa sessão), então não consegue configurar o MFA sem abrir o link enviado por email.
 
 ## 13. Casos de teste
 
-| ID   | Tipo    | Cenário                                                                   | Resultado esperado                            |
-| ---- | ------- | ------------------------------------------------------------------------- | --------------------------------------------- |
-| T-01 | feature | CRUD delegação como administrador                                         | 200/302, dados persistidos, auditoria criada  |
-| T-02 | feature | Cada endpoint sem permissão                                               | 403                                           |
-| T-03 | feature | Utilizador de A acede a recurso de B                                      | 404                                           |
-| T-04 | feature | Criar utilizador → convite enviado (Notification fake) → definir password | Login com sucesso                             |
-| T-05 | feature | Desactivar utilizador com sessão activa                                   | Próximo pedido redirecciona para login        |
-| T-06 | feature | Desactivar último administrador                                           | Erro de validação                             |
-| T-07 | feature | Auto-alteração de papel/estado                                            | 403                                           |
-| T-08 | feature | MFA obrigatório sem MFA configurado                                       | Redirect para configuração de MFA             |
-| T-09 | feature | Troca de delegação activa para delegação não afecta                       | 403                                           |
-| T-10 | feature | Login falhado/sucesso, MFA activado                                       | Eventos na auditoria                          |
-| T-11 | unit    | Scope `BelongsToBranch` para papel global vs local                        | Query correcta                                |
-| T-12 | arch    | Models operacionais usam `BelongsToBranch`                                | Regra Pest arch                               |
-| T-13 | e2e     | Fluxo convite → primeiro login → MFA                                      | Concluído (Playwright, se aprovado na Fase 0) |
+| ID   | Tipo    | Cenário                                                                                     | Resultado esperado                            |
+| ---- | ------- | ------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| T-01 | feature | CRUD delegação como administrador                                                           | 200/302, dados persistidos, auditoria criada  |
+| T-02 | feature | Cada endpoint sem permissão                                                                 | 403                                           |
+| T-03 | feature | Utilizador de A acede a recurso de B                                                        | 404                                           |
+| T-04 | feature | Criar utilizador → convite enviado (Notification fake) → definir password                   | Login com sucesso                             |
+| T-05 | feature | Desactivar utilizador com sessão activa                                                     | Próximo pedido redirecciona para login        |
+| T-06 | feature | Desactivar último administrador                                                             | Erro de validação                             |
+| T-07 | feature | Auto-alteração de papel/estado                                                              | 403                                           |
+| T-08 | feature | MFA obrigatório sem MFA configurado                                                         | Redirect para configuração de MFA             |
+| T-09 | feature | Troca de delegação activa para delegação não afecta                                         | 403                                           |
+| T-10 | feature | Login falhado/sucesso, MFA activado                                                         | Eventos na auditoria                          |
+| T-11 | unit    | Scope `BelongsToBranch` para papel global vs local                                          | Query correcta                                |
+| T-12 | arch    | Models operacionais usam `BelongsToBranch`                                                  | Regra Pest arch                               |
+| T-13 | e2e     | Fluxo convite → primeiro login → MFA                                                        | Concluído (Playwright, se aprovado na Fase 0) |
+| T-14 | feature | Configuração de MFA sem prova de email; link assinado; desactivar 2FA em papel privilegiado | Bloqueado / permitido / 403                   |

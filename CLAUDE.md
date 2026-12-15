@@ -32,7 +32,7 @@ Sem `make`: `docker compose exec app <comando>` (ver `Makefile`).
 
 ## Dados de desenvolvimento e bootstrap
 
-- `make fresh` recria a BD com dados de demonstração (password `password`): `admin@`, `direccao@`, `auditor@`, `gestor@`, `balcao@`, `frota@rentacar.test`. Papéis com MFA obrigatório pedem configuração no 1.º login.
+- `make fresh` recria a BD com dados de demonstração (password `password`): `admin@`, `direccao@`, `auditor@`, `gestor@`, `balcao@`, `frota@rentacar.test`. Papéis com MFA obrigatório (admin, direcção, gestor) são encaminhados no 1.º login para configurar o TOTP, excepto com `MFA_ENFORCED=false` no `.env` local (só desenvolvimento; testes e produção usam `true`). A prova de email (RN-12) está suspensa (`MFA_ENROLMENT_EMAIL_PROOF=false`). Emails saem pela fila → `make workers` + Mailpit (:8025).
 - Produção: `php artisan db:seed --class=RolesAndPermissionsSeeder --force` em cada deploy; primeiro administrador com `php artisan identity:create-admin`.
 
 ## Arquitectura (resumo — detalhes em docs/architecture/overview.md)
