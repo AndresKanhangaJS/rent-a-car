@@ -2,7 +2,7 @@
 
 namespace App\Modules\Fleet\Domain\Enums;
 
-use App\Modules\Fleet\Domain\Enums\Concerns\HasOptions;
+use App\Modules\Shared\Domain\Enums\Concerns\HasOptions;
 
 enum TransferStatus: string
 {

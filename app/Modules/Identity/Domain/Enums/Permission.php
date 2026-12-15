@@ -31,6 +31,14 @@ enum Permission: string
     case CatalogManage = 'fleet.catalog.manage';
     case StatusesManage = 'fleet.statuses.manage';
 
+    case CustomersView = 'customers.view';
+    case CustomersCreate = 'customers.create';
+    case CustomersUpdate = 'customers.update';
+    case CustomersUpdateFiscal = 'customers.update-fiscal';
+    case CustomersBlock = 'customers.block';
+    case CustomersImport = 'customers.import';
+    case CustomerBlockReasonsManage = 'customers.block-reasons.manage';
+
     public function label(): string
     {
         return match ($this) {
@@ -55,6 +63,13 @@ enum Permission: string
             self::CategoriesManage => 'Gerir categorias',
             self::CatalogManage => 'Gerir marcas e modelos',
             self::StatusesManage => 'Gerir estados de viatura',
+            self::CustomersView => 'Ver clientes',
+            self::CustomersCreate => 'Registar clientes',
+            self::CustomersUpdate => 'Editar clientes, condutores e estado',
+            self::CustomersUpdateFiscal => 'Editar dados fiscais de clientes',
+            self::CustomersBlock => 'Bloquear e desbloquear clientes',
+            self::CustomersImport => 'Importar clientes',
+            self::CustomerBlockReasonsManage => 'Gerir motivos de bloqueio',
         };
     }
 
@@ -63,6 +78,7 @@ enum Permission: string
         return match (explode('.', $this->value)[0]) {
             'administration' => 'Administração',
             'fleet' => 'Frota',
+            'customers' => 'Clientes',
             default => 'Sistema',
         };
     }

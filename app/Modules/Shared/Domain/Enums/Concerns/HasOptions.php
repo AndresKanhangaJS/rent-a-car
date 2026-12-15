@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Modules\Fleet\Domain\Enums\Concerns;
+namespace App\Modules\Shared\Domain\Enums\Concerns;
 
 /**
  * @phpstan-require-implements \BackedEnum

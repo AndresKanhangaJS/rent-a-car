@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Audit\AuditServiceProvider;
+use App\Modules\Customers\CustomersServiceProvider;
 use App\Modules\Fleet\FleetServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Organization\OrganizationServiceProvider;
@@ -19,4 +20,5 @@ return [
     IdentityServiceProvider::class,
     AuditServiceProvider::class,
     FleetServiceProvider::class,
+    CustomersServiceProvider::class,
 ];

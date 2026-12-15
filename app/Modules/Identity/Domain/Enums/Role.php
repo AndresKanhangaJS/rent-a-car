@@ -55,20 +55,32 @@ enum Role: string
             Permission::CategoriesManage, Permission::CatalogManage, Permission::StatusesManage,
         ];
 
+        // Spec Clientes §9 (D7, D13).
+        $customersHq = [
+            Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
+            Permission::CustomersBlock, Permission::CustomersImport, Permission::CustomerBlockReasonsManage,
+        ];
+
         return match ($this) {
             self::SystemAdministrator => Permission::cases(),
-            self::Management => [Permission::BranchesView, ...$fleetHq],
-            self::Finance => [Permission::VehiclesView],
+            self::Management => [Permission::BranchesView, ...$fleetHq, ...$customersHq],
+            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal],
             self::Auditor => [
                 Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
                 Permission::VehiclesView, Permission::TransfersView,
+                Permission::CustomersView,
             ],
             self::BranchManager => [
                 Permission::BranchesView, Permission::UsersView,
                 Permission::VehiclesView, Permission::VehiclesChangeStatus,
                 Permission::TransfersView, Permission::TransfersDispatch, Permission::TransfersReceive,
+                Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
+                Permission::CustomersBlock,
             ],
-            self::CounterAgent => [Permission::VehiclesView],
+            self::CounterAgent => [
+                Permission::VehiclesView,
+                Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
+            ],
             self::FleetTechnician => [
                 Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,
                 Permission::VehiclesChangeStatus, Permission::VehiclesImport,

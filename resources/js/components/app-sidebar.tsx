@@ -4,6 +4,8 @@ import {
     Building2,
     Car,
     CircleDot,
+    Contact,
+    OctagonX,
     FileUp,
     LayoutGrid,
     Layers,
@@ -27,6 +29,7 @@ import {
 import { useCan } from '@/hooks/use-can';
 import { dashboard } from '@/routes';
 import admin from '@/routes/admin';
+import customers from '@/routes/customers';
 import fleet from '@/routes/fleet';
 import imports from '@/routes/imports';
 import type { NavItem } from '@/types';
@@ -35,6 +38,21 @@ type GuardedNavItem = NavItem & { permission?: string | string[] };
 
 const mainNavItems: GuardedNavItem[] = [
     { title: 'Painel', href: dashboard(), icon: LayoutGrid },
+];
+
+const customerNavItems: GuardedNavItem[] = [
+    {
+        title: 'Clientes',
+        href: customers.index(),
+        icon: Contact,
+        permission: 'customers.view',
+    },
+    {
+        title: 'Motivos de bloqueio',
+        href: customers.blockReasons.index(),
+        icon: OctagonX,
+        permission: 'customers.block-reasons.manage',
+    },
 ];
 
 const fleetNavItems: GuardedNavItem[] = [
@@ -76,6 +94,7 @@ const fleetNavItems: GuardedNavItem[] = [
             'fleet.vehicles.import',
             'fleet.categories.manage',
             'fleet.catalog.manage',
+            'customers.import',
         ],
     },
 ];
@@ -115,6 +134,7 @@ export function AppSidebar() {
                 !item.permission ||
                 [item.permission].flat().some((p) => can(p)),
         );
+    const customerItems = visible(customerNavItems);
     const fleetItems = visible(fleetNavItems);
     const adminItems = visible(adminNavItems);
 
@@ -134,6 +154,9 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <NavMain label="Operação" items={visible(mainNavItems)} />
+                {customerItems.length > 0 && (
+                    <NavMain label="Clientes" items={customerItems} />
+                )}
                 {fleetItems.length > 0 && (
                     <NavMain label="Frota" items={fleetItems} />
                 )}

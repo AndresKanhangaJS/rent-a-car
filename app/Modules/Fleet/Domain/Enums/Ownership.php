@@ -2,7 +2,7 @@
 
 namespace App\Modules\Fleet\Domain\Enums;
 
-use App\Modules\Fleet\Domain\Enums\Concerns\HasOptions;
+use App\Modules\Shared\Domain\Enums\Concerns\HasOptions;
 
 /** D9: própria ou leasing (sem gestão do contrato de leasing). */
 enum Ownership: string

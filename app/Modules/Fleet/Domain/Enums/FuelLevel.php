@@ -2,7 +2,7 @@
 
 namespace App\Modules\Fleet\Domain\Enums;
 
-use App\Modules\Fleet\Domain\Enums\Concerns\HasOptions;
+use App\Modules\Shared\Domain\Enums\Concerns\HasOptions;
 
 /** Nível de combustível em quartos (0 = vazio … 4 = cheio). */
 enum FuelLevel: int

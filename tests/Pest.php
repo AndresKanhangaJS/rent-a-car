@@ -41,3 +41,4 @@ function admin(): User
 }
 
 require_once __DIR__.'/Feature/Fleet/helpers.php';
+require_once __DIR__.'/Feature/Customers/helpers.php';

@@ -38,7 +38,7 @@ tests/Feature/<Module>/ · tests/Unit/<Module>/
 
 Excepção pragmática: `App\Models\User` mantém-se em `app/Models` (âncora do Fortify/Laravel); pertence conceptualmente ao módulo Identity.
 
-Módulos implementados: `Organization`, `Identity`, `Audit`, `Shared` (Fase 0); `Fleet` (Fase 1).
+Módulos implementados: `Organization`, `Identity`, `Audit`, `Shared` (Fase 0); `Fleet` (Fase 1); `Customers` (Fase 2).
 
 Regras:
 

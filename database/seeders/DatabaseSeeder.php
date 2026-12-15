@@ -3,6 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Modules\Customers\Domain\Models\Customer;
+use App\Modules\Customers\Domain\Models\CustomerBlockReason;
+use App\Modules\Customers\Domain\Models\Driver;
 use App\Modules\Fleet\Application\Actions\RegisterVehicle;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleCategory;
@@ -54,6 +57,24 @@ class DatabaseSeeder extends Seeder
         }
 
         $this->seedFleet([$hq, $benguela, $lubango]);
+        $this->seedCustomers([$hq, $benguela, $lubango]);
+    }
+
+    /** @param  list<Branch>  $branches */
+    private function seedCustomers(array $branches): void
+    {
+        foreach (['Pagamentos em atraso', 'Danos não pagos', 'Uso indevido da viatura', 'Situação regularizada'] as $i => $name) {
+            CustomerBlockReason::query()->create(['name' => $name, 'sort_order' => $i + 1]);
+        }
+
+        foreach ($branches as $branch) {
+            Customer::factory()->count(15)->create(['branch_id' => $branch->id])
+                ->each(fn (Customer $c) => Driver::factory()->create([
+                    'customer_id' => $c->id, 'full_name' => $c->name, 'birth_date' => $c->individual()->value('birth_date'), 'is_primary' => true,
+                ]));
+            Customer::factory()->company()->count(4)->create(['branch_id' => $branch->id])
+                ->each(fn (Customer $c) => Driver::factory()->count(2)->create(['customer_id' => $c->id]));
+        }
     }
 
     /** @param  list<Branch>  $branches */

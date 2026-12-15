@@ -1,7 +1,7 @@
 # Clientes — Particulares, Empresas, Condutores e Documentos
 
-- **Estado:** Em revisão (sem dúvidas bloqueantes; aguarda aprovação)
-- **Versão / data:** 0.2 · 2026-12-15 (respostas do product owner a D1–D13)
+- **Estado:** Aprovada
+- **Versão / data:** 1.1 · 2026-12-15 (aprovada pelo product owner; 1.1: permissão `customers.update-fiscal`, índice §7, rota fiscal)
 - **Módulos:** `Customers` (novo); depende de `Organization` (delegações), `Identity` (permissões), `Audit`, `Shared` (importação). Será usado por `Reservations`, `Rentals`, `Pricing` (acordos corporativos) e `Billing` (dados fiscais).
 - **Dúvidas em aberto:**
     - ✅ D1 — **Cada delegação tem os seus clientes** (`branch_id` + isolamento, ADR 004) — product owner, 2026-12-15.
@@ -97,7 +97,7 @@ Ter um registo único e fiável dos clientes (particulares e empresas) e dos seu
 | Tabela                   | Colunas principais                                                                                                                                                                                                                             | Índices                                                                                                                             | Relações                                        |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `customers`              | id, branch_id, type (individual/company), status (active/blocked/inactive), name, nif (nullable), nif_normalized, email, phone, phone_normalized, address, city, province, country, marketing_consent, marketing_consent_at, notes, timestamps | unique(branch_id, nif_normalized) (D3a); index(branch_id, name), index(branch_id, phone_normalized), index(branch_id, status, type) | branch → branches                               |
-| `customer_individuals`   | customer_id (PK), branch_id, birth_date, nationality, id_document_type, id_document_number, id_document_number_normalized, id_document_country, id_document_expires_on                                                                         | unique(id_document_type, id_document_country, id_document_number_normalized)                                                        | 1-1 customers                                   |
+| `customer_individuals`   | customer_id (PK), branch_id, birth_date, nationality, id_document_type, id_document_number, id_document_number_normalized, id_document_country, id_document_expires_on                                                                         | unique(branch_id, id_document_type, id_document_country, id_document_number_normalized)                                             | 1-1 customers                                   |
 | `customer_companies`     | customer_id (PK), trade_name, contact_name, contact_phone, contact_email                                                                                                                                                                       | —                                                                                                                                   | 1-1 customers                                   |
 | `drivers`                | id, customer_id, full_name, birth_date, licence_number, licence_country, licence_issued_on, licence_expires_on, licence_categories, is_primary, is_active                                                                                      | index(customer_id); unique(licence_country, licence_number, customer_id)                                                            | customer → customers                            |
 | `customer_blocks`        | id, customer_id, action (block/unblock), reason_id, notes, user_id, created_at (imutável)                                                                                                                                                      | index(customer_id)                                                                                                                  | customer, reason → customer_block_reasons, user |
@@ -121,6 +121,7 @@ Notas:
 | POST/PUT     | `/customers/{customer}/drivers[/{id}]`  | Gerir condutores                     | `customers.update`               |
 | PATCH        | `/customers/{customer}/block`/`unblock` | Bloquear / desbloquear               | `customers.block`                |
 | PATCH        | `/customers/{customer}/status`          | Desactivar / reactivar               | `customers.update`               |
+| PUT          | `/customers/{customer}/fiscal`          | Editar dados fiscais                 | `customers.update-fiscal`        |
 | GET          | `/customers/lookup?q=`                  | Pesquisa rápida (JSON) para reservas | `customers.view`                 |
 | GET/POST/PUT | `/customers/block-reasons`              | Lista de motivos de bloqueio         | `customers.block-reasons.manage` |
 | —            | Importação `customers.customers`        | Via `/imports` (ADR 009)             | `customers.import`               |
@@ -133,7 +134,8 @@ Conforme D13 e D7 (product owner). Técnico de Frota sem acesso.
 | -------------------------------- | ----------------------------------------------------------------------------------------------- | ----------------------- |
 | `customers.view`                 | Administrador, Direcção, Financeiro, Auditor, Gestor, Balcão                                    | global / delegação (D1) |
 | `customers.create`               | Administrador, Direcção, Gestor, Balcão                                                         | global / delegação      |
-| `customers.update`               | Administrador, Direcção, Gestor, Balcão; Financeiro só dados fiscais (NIF, morada, denominação) | global / delegação      |
+| `customers.update`               | Administrador, Direcção, Gestor, Balcão                                                         | global / delegação      |
+| `customers.update-fiscal`        | Administrador, Direcção, Gestor, Balcão, Financeiro (só NIF, morada, denominação)               | global / delegação      |
 | `customers.block`                | Administrador, Direcção, Gestor                                                                 | global / delegação (D7) |
 | `customers.import`               | Administrador, Direcção                                                                         | global                  |
 | `customers.block-reasons.manage` | Administrador, Direcção                                                                         | global                  |

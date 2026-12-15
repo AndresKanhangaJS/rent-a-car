@@ -21,3 +21,15 @@ arch('actions expose a handle method')
     ->expect(['App\Modules\Organization\Application\Actions', 'App\Modules\Identity\Application\Actions'])
     ->toHaveMethod('handle')
     ->ignoring('App\Modules\Identity\Application\Actions\GuardAdministrators');
+
+arch('fleet and customers domain layers do not depend on HTTP')
+    ->expect(['App\Modules\Fleet\Domain', 'App\Modules\Customers\Domain'])
+    ->not->toUse(['Illuminate\Http', 'Inertia']);
+
+arch('fleet and customers actions expose a handle method')
+    ->expect(['App\Modules\Fleet\Application\Actions', 'App\Modules\Customers\Application\Actions'])
+    ->toHaveMethod('handle');
+
+arch('customers module does not depend on fleet internals')
+    ->expect('App\Modules\Customers')
+    ->not->toUse('App\Modules\Fleet');
