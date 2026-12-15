@@ -18,6 +18,8 @@ final class RatePlanItemRules
 {
     public const int MAX_BANDS = 20;
 
+    public const int MAX_HOURS = 876_000;
+
     /**
      * Converte valores monetários («12 500,00») em unidades mínimas; inválidos ficam como texto para falhar a validação.
      *
@@ -83,7 +85,7 @@ final class RatePlanItemRules
             'bands' => ['required', 'array', 'min:1', 'max:'.self::MAX_BANDS, self::continuity(...)],
             'bands.*.unit' => ['required', Rule::enum(RateUnit::class)],
             'bands.*.from_hours' => ['required', 'integer', 'min:0', 'max:876000'],
-            'bands.*.to_hours' => ['nullable', 'integer', 'min:1', 'max:876000'],
+            'bands.*.to_hours' => ['nullable', 'integer', 'min:1', 'max:'.self::MAX_HOURS],
             'bands.*.amount' => ['required', 'integer', 'min:0', 'max:'.Amount::MAX],
         ];
     }

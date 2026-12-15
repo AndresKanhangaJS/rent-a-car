@@ -155,7 +155,7 @@ test('seasons, extras, agreements, taxes and currencies are managed with validat
     // RN-10: só empresas activas da mesma delegação.
     $company = Customer::factory()->company()->create(['branch_id' => $branch->id]);
     $person = Customer::factory()->create(['branch_id' => $branch->id]);
-    $agreement = fn (int $customer) => ['branch_id' => $branch->id, 'customer_id' => $customer, 'code' => 'emp-1', 'valid_from' => '2027-01-01', 'mode' => 'discount', 'discount' => '10'];
+    $agreement = fn (int $customer) => ['branch_id' => $branch->id, 'customer_id' => $customer, 'code' => 'emp-1', 'valid_from' => '2027-01-01', 'mode' => 'discount', 'discount' => '10', 'currency' => 'AOA'];
     $this->actingAs($manager)->post(route('pricing.agreements.store'), $agreement($person->id))->assertSessionHasErrors('customer_id');
     $this->actingAs($manager)->post(route('pricing.agreements.store'), $agreement($company->id))->assertSessionHasNoErrors();
     expect(CorporateAgreement::query()->sole()->discount_bp)->toBe(1000);

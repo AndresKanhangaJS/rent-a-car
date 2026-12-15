@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import AgreementController from '@/actions/App/Modules/Pricing/Http/Controllers/AgreementController';
 import { ActiveCheckbox } from '@/components/active-checkbox';
 import { EmptyState } from '@/components/data-table/empty-state';
+import { ListToolbar } from '@/components/data-table/list-toolbar';
+import { Pagination } from '@/components/data-table/pagination';
 import { Field } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import {
@@ -31,6 +33,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
+import { useListFilters } from '@/hooks/use-list-filters';
 import {
     formatDate,
     formatMoney,
@@ -39,7 +42,7 @@ import {
     percentInput,
 } from '@/lib/format';
 import agreementsRoutes from '@/routes/pricing/agreements';
-import type { Option } from '@/types';
+import type { ListFilters, Option, Paginated } from '@/types';
 
 type Agreement = {
     id: number;
@@ -50,7 +53,9 @@ type Agreement = {
     valid_to: string | null;
     mode: 'discount' | 'rate_plan';
     mode_label: string;
+    currency: string;
     discount_bp: number | null;
+    discount_includes_extras: boolean;
     rate_plan_id: number | null;
     rate_plan: string | null;
     deposit_amount: number | null;
@@ -60,22 +65,31 @@ type Agreement = {
     notes: string | null;
 };
 
-type Options = { modes: Option[]; ratePlans: Option[] };
+type CurrencyOption = Option & { decimals: number };
+type Options = {
+    modes: Option[];
+    ratePlans: (Option & { currency: string })[];
+    currencies: CurrencyOption[];
+};
 
 export default function AgreementsIndex({
     agreements,
-    filters,
+    filters: initialFilters,
     branches,
     options,
     can,
 }: {
-    agreements: Agreement[];
-    filters: { branch: string };
+    agreements: Paginated<Agreement>;
+    filters: ListFilters & { branch: string };
     branches: Option[];
     options: Options;
     can: { manage: boolean };
 }) {
     const [editing, setEditing] = useState<Agreement | 'new' | null>(null);
+    const { filters, update, isLoading } = useListFilters(
+        agreementsRoutes.index().url,
+        initialFilters,
+    );
 
     return (
         <>
@@ -102,7 +116,13 @@ export default function AgreementsIndex({
                 />
 
                 <div className="rounded-xl border bg-card">
-                    {agreements.length === 0 ? (
+                    <ListToolbar
+                        search={filters.search}
+                        onSearch={(search) => update({ search }, true)}
+                        placeholder="Pesquisar por código ou empresa"
+                        isLoading={isLoading}
+                    />
+                    {agreements.data.length === 0 ? (
                         <EmptyState
                             icon={Handshake}
                             title="Sem acordos"
@@ -128,7 +148,7 @@ export default function AgreementsIndex({
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
-                                {agreements.map((a) => (
+                                {agreements.data.map((a) => (
                                     <TableRow key={a.id}>
                                         <TableCell>
                                             <div className="font-medium">
@@ -140,13 +160,18 @@ export default function AgreementsIndex({
                                         </TableCell>
                                         <TableCell className="text-sm">
                                             {a.mode === 'discount'
-                                                ? `Desconto ${formatPercent(a.discount_bp)}`
+                                                ? `Desconto de ${formatPercent(a.discount_bp)}${a.discount_includes_extras ? ', incluindo extras' : ''}`
                                                 : a.rate_plan}
                                             {a.deposit_amount !== null && (
                                                 <div className="text-xs text-muted-foreground">
-                                                    Caução{' '}
+                                                    Caução de{' '}
                                                     {formatMoney(
                                                         a.deposit_amount,
+                                                        a.currency,
+                                                        decimalsOf(
+                                                            options.currencies,
+                                                            a.currency,
+                                                        ),
                                                     )}
                                                 </div>
                                             )}
@@ -189,6 +214,7 @@ export default function AgreementsIndex({
                             </TableBody>
                         </Table>
                     )}
+                    <Pagination data={agreements} />
                 </div>
             </div>
 
@@ -205,6 +231,9 @@ export default function AgreementsIndex({
 }
 
 type Company = { id: number; name: string };
+
+const decimalsOf = (currencies: CurrencyOption[], code: string) =>
+    currencies.find((c) => c.value === code)?.decimals ?? 2;
 
 /** Pesquisa de empresas activas da delegação (JSON). */
 function CompanyPicker({
@@ -301,6 +330,10 @@ function AgreementDialog({
     onClose: () => void;
 }) {
     const [mode, setMode] = useState<string>(agreement?.mode ?? 'discount');
+    const [currency, setCurrency] = useState<string>(
+        agreement?.currency ?? options.currencies[0]?.value ?? 'AOA',
+    );
+    const decimals = decimalsOf(options.currencies, currency);
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -346,6 +379,15 @@ function AgreementDialog({
                                             maxLength={20}
                                             mono
                                         />
+                                        <SelectField
+                                            label="Moeda"
+                                            name="currency"
+                                            error={errors.currency}
+                                            options={options.currencies}
+                                            value={currency}
+                                            onValueChange={setCurrency}
+                                            hint="Não pode ser alterada depois."
+                                        />
                                     </>
                                 )}
                                 <SelectField
@@ -366,14 +408,16 @@ function AgreementDialog({
                                             agreement?.discount_bp,
                                         )}
                                         required
-                                        hint="Sobre o aluguer; não se aplica aos extras."
+                                        hint="Sobre o aluguer e, se marcado abaixo, sobre os extras."
                                     />
                                 ) : (
                                     <SelectField
                                         label="Tarifário do acordo"
                                         name="rate_plan_id"
                                         error={errors.rate_plan_id}
-                                        options={options.ratePlans}
+                                        options={options.ratePlans.filter(
+                                            (p) => p.currency === currency,
+                                        )}
                                         defaultValue={
                                             agreement?.rate_plan_id
                                                 ? String(agreement.rate_plan_id)
@@ -399,12 +443,13 @@ function AgreementDialog({
                                     optional
                                 />
                                 <TextField
-                                    label="Caução (AOA)"
+                                    label={`Caução (${currency})`}
                                     name="deposit_amount"
                                     inputMode="decimal"
                                     error={errors.deposit_amount}
                                     defaultValue={moneyInput(
                                         agreement?.deposit_amount,
+                                        decimals,
                                     )}
                                     optional
                                     hint="0 = sem caução; vazio = a do tarifário."
@@ -429,6 +474,16 @@ function AgreementDialog({
                                     className="sm:col-span-2"
                                 />
                             </div>
+                            {mode === 'discount' && (
+                                <ActiveCheckbox
+                                    name="discount_includes_extras"
+                                    label="O desconto também se aplica aos extras"
+                                    defaultChecked={
+                                        agreement?.discount_includes_extras ??
+                                        false
+                                    }
+                                />
+                            )}
                             <ActiveCheckbox
                                 name="unlimited_km"
                                 label="Quilometragem ilimitada"

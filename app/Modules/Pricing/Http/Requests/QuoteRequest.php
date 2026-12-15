@@ -38,7 +38,10 @@ class QuoteRequest extends PricingRequest
             'vehicle_id' => ['nullable', 'integer', 'required_without:category_id'],
             'category_id' => ['nullable', 'integer'],
             'customer_id' => ['nullable', 'integer'],
-            'pickup_at' => ['required', 'date_format:Y-m-d\TH:i'],
+            // Janela do simulador (limite técnico, P24): evita cálculos absurdos; a duração é limitada no QuotePrice.
+            'pickup_at' => ['required', 'date_format:Y-m-d\TH:i',
+                'after_or_equal:'.now('Africa/Luanda')->subYear()->format('Y-m-d\TH:i'),
+                'before_or_equal:'.now('Africa/Luanda')->addYears(2)->format('Y-m-d\TH:i')],
             'return_at' => ['required', 'date_format:Y-m-d\TH:i', 'after:pickup_at'],
             'extras' => ['array', 'max:20'],
             'extras.*' => ['integer', 'min:1', 'max:99'],
@@ -65,7 +68,8 @@ class QuoteRequest extends PricingRequest
 
     public function messages(): array
     {
-        return ['vehicle_id.required_without' => 'Indique a viatura ou a categoria.', 'return_at.after' => 'A devolução tem de ser posterior ao levantamento.'];
+        return ['vehicle_id.required_without' => 'Indique a viatura ou a categoria.', 'return_at.after' => 'A devolução tem de ser posterior ao levantamento.',
+            'pickup_at.after_or_equal' => 'O levantamento não pode ser há mais de um ano.', 'pickup_at.before_or_equal' => 'O levantamento não pode ser daqui a mais de dois anos.'];
     }
 
     public function attributes(): array

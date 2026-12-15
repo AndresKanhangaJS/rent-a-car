@@ -6,9 +6,11 @@ use App\Models\User;
 use App\Modules\Shared\Domain\Models\Import;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Spatie\Activitylog\Support\CauserResolver;
 use Throwable;
@@ -76,6 +78,9 @@ class ProcessImport implements ShouldQueue
                 ->log("Importação concluída: {$importer->label()}");
         } catch (RuntimeException $e) {
             $this->fail($import, [['line' => 0, 'column' => '', 'message' => $e->getMessage()]], 0);
+        } catch (ValidationException $e) {
+            // Regra de negócio verificada na gravação (ex.: conflito com dados alterados entretanto).
+            $this->fail($import, array_map(fn (string $m) => ['line' => 0, 'column' => '', 'message' => $m], array_values(Arr::flatten($e->errors()))), 0);
         } catch (Throwable $e) {
             $this->fail($import, [['line' => 0, 'column' => '', 'message' => 'Erro inesperado ao processar o ficheiro. Contacte o suporte.']], 0);
             report($e);

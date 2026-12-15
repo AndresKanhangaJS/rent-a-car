@@ -38,6 +38,9 @@ class QuotePrice
 {
     private const string TZ = 'Africa/Luanda';
 
+    /** Limite técnico da duração de uma cotação (o cálculo é dia a dia; P24). */
+    public const int MAX_DAYS = 1100;
+
     /** @var array<string, TaxRate> */
     private array $taxes = [];
 
@@ -62,6 +65,23 @@ class QuotePrice
         if ($minutes <= 0) {
             self::fail('return_at', 'A devolução tem de ser posterior ao levantamento.');
         }
+        if ($minutes > self::MAX_DAYS * 1440) {
+            self::fail('return_at', 'A duração máxima de uma cotação é de '.self::MAX_DAYS.' dias.');
+        }
+
+        try {
+            return $this->calculate($input, $branchId, $pickup, $return, $pickupDate, $minutes);
+        } catch (\OverflowException) {
+            self::fail('quote', 'O valor calculado é demasiado grande. Verifique os preços e as quantidades.');
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     * @return array<string, mixed>
+     */
+    private function calculate(array $input, int $branchId, CarbonImmutable $pickup, CarbonImmutable $return, string $pickupDate, int $minutes): array
+    {
 
         $agreement = $this->agreement($branchId, $input['customer_id'] ?? null, $pickupDate);
         [$item, $targetType] = $this->resolveItem($branchId, $this->candidates($branchId, $input), $agreement, $pickupDate);
@@ -90,7 +110,7 @@ class QuotePrice
 
         if ($band->unit === RateUnit::Hour) {
             [$rate, $label] = $this->rate($item, $seasonItems, $seasons, $pickupDate, $totalHours, RateUnit::Hour);
-            $lines[] = $this->line('rental', "Aluguer de {$totalHours} h{$label}", $totalHours, $rate, $rate * $totalHours, $plan->tax_code);
+            $lines[] = $this->line('rental', "Aluguer de {$totalHours} h{$label}", $totalHours, $rate, Amount::mul($rate, $totalHours), $plan->tax_code);
             $chargeableDays = 1;
         } else {
             $days = max(1, $fullDays);
@@ -108,15 +128,9 @@ class QuotePrice
             $chargeableDays = $days + ($hoursAfterDays > 0 ? 1 : 0);
         }
 
-        $rentalTotal = array_sum(array_column($lines, 'amount'));
-        if ($agreement?->mode === AgreementMode::Discount && ($agreement->discount_bp ?? 0) > 0) {
-            $discount = Amount::percent($rentalTotal, (int) $agreement->discount_bp);
-            $lines[] = $this->line('discount', 'Desconto acordo '.$agreement->code.' ('.self::bp($agreement->discount_bp).')', 1, null, -$discount, $plan->tax_code);
-        }
-
-        foreach ($this->extraLines($branchId, $input['extras'] ?? [], $plan, $chargeableDays, $totalHours) as $line) {
-            $lines[] = $line;
-        }
+        $extraLines = $this->extraLines($branchId, $input['extras'] ?? [], $plan, $chargeableDays, $totalHours);
+        $discountLines = $this->discountLines($agreement, $lines, $extraLines, $plan);
+        $lines = [...$lines, ...$discountLines, ...$extraLines];
 
         $lines = array_map(fn (array $l) => $this->tax($l, $plan, $pickupDate), $lines);
 
@@ -131,13 +145,17 @@ class QuotePrice
             'return_at' => $return->utc()->toIso8601String(),
             'duration' => ['minutes' => $minutes, 'full_days' => $fullDays, 'extra_hours' => $extraHours, 'total_hours' => $totalHours, 'chargeable_days' => $chargeableDays, 'grace_minutes' => $grace],
             'rate_plan' => ['id' => $plan->id, 'code' => $plan->code, 'name' => $plan->name, 'prices_include_tax' => $plan->prices_include_tax],
-            'price_item' => ['id' => $item->id, 'target_type' => $targetType->value, 'target_id' => $item->target_id, 'band_id' => $band->id, 'band_unit' => $band->unit->value],
+            // Fotografia: os escalões são substituídos em bloco, por isso guardam-se os valores e a versão do item (RN-11).
+            'price_item' => [
+                'id' => $item->id, 'target_type' => $targetType->value, 'target_id' => $item->target_id, 'version' => $item->updated_at?->toIso8601String(),
+                'band' => ['unit' => $band->unit->value, 'from_hours' => $band->from_hours, 'to_hours' => $band->to_hours, 'amount' => $band->amount],
+            ],
             'agreement' => $agreement === null ? null : ['id' => $agreement->id, 'code' => $agreement->code, 'mode' => $agreement->mode->value],
             'lines' => $lines,
             'subtotal' => array_sum(array_column($lines, 'net')),
             'tax_total' => array_sum(array_column($lines, 'tax')),
             'total' => array_sum(array_column($lines, 'gross')),
-            'deposit' => $agreement !== null && $agreement->deposit_amount !== null ? $agreement->deposit_amount : $item->deposit_amount,
+            'deposit' => $this->deposit($agreement, $item, $plan),
             'mileage' => [
                 'unlimited' => $unlimited,
                 'included_km' => $unlimited ? null : (int) $kmPerDay * $chargeableDays,
@@ -224,7 +242,7 @@ class QuotePrice
     private function baseItem(int $branchId, TargetType $type, int $id): Builder
     {
         return RatePlanItem::query()->withoutGlobalScopes()->with(['bands', 'plan' => fn ($q) => $q->withoutGlobalScopes()])
-            ->where('branch_id', $branchId)->where('target_type', $type)->where('target_id', $id)->whereNull('season_id');
+            ->where('branch_id', $branchId)->where('target_type', $type)->where('target_id', $id)->where('season_key', 0);
     }
 
     private function band(RatePlanItem $item, int $hours): RatePlanBand
@@ -307,7 +325,7 @@ class QuotePrice
 
         $lines = [];
         foreach ($groups as $g) {
-            $amount = Amount::mulDiv($g['band']->amount * $g['days'], 10_000 + $g['adjust'], max(1, $g['band']->unit->days()) * 10_000);
+            $amount = Amount::mulDiv(Amount::mul($g['band']->amount, $g['days']), 10_000 + $g['adjust'], max(1, $g['band']->unit->days()) * 10_000);
             $lines[] = $this->line('rental', "Aluguer de {$g['days']} ".($g['days'] === 1 ? 'dia' : 'dias').$g['label'], $g['days'], $g['daily'], $amount, $taxCode);
         }
 
@@ -343,15 +361,61 @@ class QuotePrice
                 ChargeUnit::Day => $days,
                 ChargeUnit::Hour => $hours,
             };
-            $amount = $extra->amount * $units * $quantity;
+            $amount = Amount::mul($extra->amount, $units, $quantity);
             if ($extra->max_amount !== null) {
-                $amount = min($amount, $extra->max_amount * $quantity);
+                $amount = min($amount, Amount::mul($extra->max_amount, $quantity));
             }
 
             $lines[] = $this->line('extra', $extra->name.($quantity > 1 ? " × {$quantity}" : ''), $units * $quantity, $extra->amount, $amount, $extra->tax_code ?? $plan->tax_code, $extra->id);
         }
 
         return $lines;
+    }
+
+    /**
+     * Desconto do acordo sobre o aluguer e, se o acordo o disser, também sobre os extras (P19).
+     * Uma linha por código de imposto, para o imposto do desconto ficar certo.
+     *
+     * @param  list<array<string, mixed>>  $rentalLines
+     * @param  list<array<string, mixed>>  $extraLines
+     * @return list<array<string, mixed>>
+     */
+    private function discountLines(?CorporateAgreement $agreement, array $rentalLines, array $extraLines, RatePlan $plan): array
+    {
+        if ($agreement?->mode !== AgreementMode::Discount || ($agreement->discount_bp ?? 0) <= 0) {
+            return [];
+        }
+
+        $base = [];
+        foreach ([...$rentalLines, ...($agreement->discount_includes_extras ? $extraLines : [])] as $line) {
+            $code = (string) $line['tax_code'];
+            $base[$code] = ($base[$code] ?? 0) + (int) $line['amount'];
+        }
+
+        $label = 'Desconto acordo '.$agreement->code.' ('.self::bp((int) $agreement->discount_bp).')';
+        $lines = [];
+        foreach ($base as $code => $amount) {
+            $discount = Amount::percent($amount, (int) $agreement->discount_bp);
+            if ($discount > 0) {
+                $suffix = count($base) > 1 && $code !== $plan->tax_code ? " sobre extras {$code}" : '';
+                $lines[] = $this->line('discount', $label.$suffix, 1, null, -$discount, $code);
+            }
+        }
+
+        return $lines;
+    }
+
+    /** Caução: a do acordo substitui a do preço, desde que esteja na mesma moeda. */
+    private function deposit(?CorporateAgreement $agreement, RatePlanItem $item, RatePlan $plan): int
+    {
+        if ($agreement === null || $agreement->deposit_amount === null) {
+            return $item->deposit_amount;
+        }
+        if ($agreement->currency !== $plan->currency) {
+            self::fail('quote', "A caução do acordo {$agreement->code} está em {$agreement->currency} e o tarifário em {$plan->currency}.");
+        }
+
+        return $agreement->deposit_amount;
     }
 
     /**

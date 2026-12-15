@@ -2,7 +2,6 @@
 
 namespace App\Modules\Pricing\Application;
 
-use App\Modules\Pricing\Domain\Models\BranchPricingSettings;
 use App\Modules\Pricing\Domain\Models\RatePlan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -14,11 +13,28 @@ use Illuminate\Validation\ValidationException;
  */
 final class SinglePriceGuard
 {
-    /** Chamar dentro de uma transacção. */
+    /**
+     * Chamar dentro de uma transacção. `on duplicate key update` pede logo o lock exclusivo da linha
+     * (um insert ignorado + select for update deixava S e depois X: deadlock entre dois gestores).
+     */
     public static function lockBranch(int $branchId): void
     {
-        DB::table('branch_pricing_settings')->insertOrIgnore(['branch_id' => $branchId, 'grace_minutes' => 0, 'created_at' => now(), 'updated_at' => now()]);
-        BranchPricingSettings::query()->withoutGlobalScopes()->whereKey($branchId)->lockForUpdate()->first();
+        $now = now()->toDateTimeString();
+        DB::statement('insert into branch_pricing_settings (branch_id, grace_minutes, created_at, updated_at) values (?, 0, ?, ?) on duplicate key update branch_id = branch_id', [$branchId, $now, $now]);
+    }
+
+    /**
+     * Várias delegações sempre pela mesma ordem (importações), para não haver deadlock entre si.
+     *
+     * @param  list<int>  $branchIds
+     */
+    public static function lockBranches(array $branchIds): void
+    {
+        $ids = array_values(array_unique($branchIds));
+        sort($ids);
+        foreach ($ids as $id) {
+            self::lockBranch($id);
+        }
     }
 
     /**
@@ -44,6 +60,8 @@ final class SinglePriceGuard
             ->where('p.is_active', true)
             ->where('p.valid_from', '<=', $plan->valid_to?->toDateString() ?? '9999-12-31')
             ->where(fn ($q) => $q->whereNull('p.valid_to')->orWhere('p.valid_to', '>=', $plan->valid_from->toDateString()))
+            // Leitura bloqueante: vê a última versão confirmada, mesmo dentro de uma transacção com snapshot antigo.
+            ->sharedLock()
             ->value('p.code');
 
         if ($conflict !== null) {

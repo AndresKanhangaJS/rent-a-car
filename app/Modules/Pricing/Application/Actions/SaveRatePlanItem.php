@@ -3,8 +3,10 @@
 namespace App\Modules\Pricing\Application\Actions;
 
 use App\Modules\Pricing\Application\SinglePriceGuard;
+use App\Modules\Pricing\Domain\Enums\SeasonMode;
 use App\Modules\Pricing\Domain\Models\RatePlan;
 use App\Modules\Pricing\Domain\Models\RatePlanItem;
+use App\Modules\Pricing\Domain\Models\Season;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +23,9 @@ class SaveRatePlanItem
         try {
             return DB::transaction(function () use ($plan, $data, $item) {
                 SinglePriceGuard::lockBranch($plan->branch_id);
+                // Estado actual do tarifário (o do route binding pode estar desactualizado: ex. activado entretanto).
+                $plan = RatePlan::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($plan->id);
+                self::assertSeasonOwnPrices($plan, $data['season_id'] ?? null);
 
                 $item ??= new RatePlanItem(['rate_plan_id' => $plan->id, 'branch_id' => $plan->branch_id]);
                 $item->fill(Arr::only($data, ['target_type', 'target_id', 'season_id', 'km_included_per_day', 'extra_km_amount', 'deposit_amount']));
@@ -36,6 +41,7 @@ class SaveRatePlanItem
 
                 $item->bands()->delete();
                 $item->bands()->insert($bands);
+                $item->touch(); // versão do item na fotografia da cotação
 
                 SinglePriceGuard::assertNoConflict($plan, $item->id, 'target_id');
 
@@ -47,6 +53,19 @@ class SaveRatePlanItem
             });
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['target_id' => 'Este tarifário já tem um preço para este alvo nesta época.']);
+        }
+    }
+
+    /** Revalida dentro do lock: a época pode ter passado a percentual entretanto (SaveSeason usa o mesmo lock). */
+    private static function assertSeasonOwnPrices(RatePlan $plan, mixed $seasonId): void
+    {
+        if ($seasonId === null) {
+            return;
+        }
+
+        $season = Season::query()->withoutGlobalScopes()->whereKey((int) $seasonId)->where('branch_id', $plan->branch_id)->first();
+        if ($season === null || $season->mode !== SeasonMode::OwnPrices) {
+            throw ValidationException::withMessages(['season_id' => 'A época não existe nesta delegação ou não tem preços próprios.']);
         }
     }
 }

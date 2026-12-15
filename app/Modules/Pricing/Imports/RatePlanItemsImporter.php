@@ -5,6 +5,8 @@ namespace App\Modules\Pricing\Imports;
 use App\Models\User;
 use App\Modules\Fleet\Application\Actions\PricingTargets;
 use App\Modules\Pricing\Application\Actions\SaveRatePlanItem;
+use App\Modules\Pricing\Application\RatePlanItemRules;
+use App\Modules\Pricing\Application\SinglePriceGuard;
 use App\Modules\Pricing\Domain\Enums\RateUnit;
 use App\Modules\Pricing\Domain\Enums\SeasonMode;
 use App\Modules\Pricing\Domain\Enums\TargetType;
@@ -32,7 +34,7 @@ class RatePlanItemsImporter implements Importer
     /** @var array<int, array<string, Season>> */
     private array $seasons = [];
 
-    /** @var array<string, array{expected: int, open: bool}> */
+    /** @var array<string, array{expected: int, open: bool, count: int}> */
     private array $groups = [];
 
     public function __construct(private readonly PricingTargets $targets, private readonly SaveRatePlanItem $save) {}
@@ -110,9 +112,9 @@ class RatePlanItemsImporter implements Importer
         }
 
         $unit = self::enumValue(RateUnit::class, $row['unit'] ?? '');
-        $from = filter_var(trim($row['from_hours'] ?? ''), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
+        $from = filter_var(trim($row['from_hours'] ?? ''), FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => RatePlanItemRules::MAX_HOURS - 1]]);
         $toRaw = trim($row['to_hours'] ?? '');
-        $to = $toRaw === '' ? null : filter_var($toRaw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $to = $toRaw === '' ? null : filter_var($toRaw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => RatePlanItemRules::MAX_HOURS]]);
         $amount = Amount::parse($row['amount'] ?? '', $decimals);
         $km = trim($row['km_included_per_day'] ?? '');
         $kmValue = $km === '' ? null : filter_var($km, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 100000]]);
@@ -147,17 +149,20 @@ class RatePlanItemsImporter implements Importer
 
         // RN-04 dentro do ficheiro: escalões seguidos, contíguos, a começar em 0; só o último aberto.
         $group = "{$plan->id}|{$type}|{$targetId}|".($seasonId ?? 0);
-        $state = $this->groups[$group] ?? ['expected' => 0, 'open' => false];
+        $state = $this->groups[$group] ?? ['expected' => 0, 'open' => false, 'count' => 0];
+        if ($state['count'] >= RatePlanItemRules::MAX_BANDS) {
+            return [null, ['from_hours' => 'Máximo de '.RatePlanItemRules::MAX_BANDS.' escalões por preço.']];
+        }
         if ($state['open']) {
             return [null, ['from_hours' => 'O escalão anterior deste alvo não tem fim.']];
         }
         if ($from !== $state['expected']) {
             return [null, ['from_hours' => $state['expected'] === 0 ? 'O primeiro escalão tem de começar em 0.' : "Esperado início em {$state['expected']} h (escalões contíguos e por ordem)."]];
         }
-        $this->groups[$group] = ['expected' => $to === null ? $state['expected'] : (int) $to, 'open' => $to === null];
+        $this->groups[$group] = ['expected' => $to === null ? $state['expected'] : (int) $to, 'open' => $to === null, 'count' => $state['count'] + 1];
 
         return [[
-            'group' => $group, 'rate_plan_id' => $plan->id, 'target_type' => $type, 'target_id' => $targetId, 'season_id' => $seasonId,
+            'group' => $group, 'rate_plan_id' => $plan->id, 'plan_branch_id' => $plan->branch_id, 'target_type' => $type, 'target_id' => $targetId, 'season_id' => $seasonId,
             'km_included_per_day' => $kmValue, 'extra_km_amount' => $extraKm, 'deposit_amount' => $deposit,
             'band' => ['unit' => $unit, 'from_hours' => $from, 'to_hours' => $to, 'amount' => $amount],
         ], []];
@@ -170,6 +175,10 @@ class RatePlanItemsImporter implements Importer
             $groups[$row['group']] ??= [...$row, 'bands' => []];
             $groups[$row['group']]['bands'][] = $row['band'];
         }
+
+        // Todos os locks antes de qualquer leitura, por ordem fixa (sem deadlock entre importações).
+        // Durante a importação, as alterações manuais de preços destas delegações esperam.
+        SinglePriceGuard::lockBranches(array_values(array_map(fn (array $g) => (int) $g['plan_branch_id'], $groups)));
 
         foreach ($groups as $data) {
             /** @var RatePlan $plan */

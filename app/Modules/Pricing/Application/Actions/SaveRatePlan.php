@@ -23,7 +23,9 @@ class SaveRatePlan
             return DB::transaction(function () use ($data, $plan, $branchId) {
                 SinglePriceGuard::lockBranch($branchId);
 
-                $plan ??= new RatePlan(['branch_id' => $branchId, 'currency' => $data['currency']]);
+                $plan = $plan === null
+                    ? new RatePlan(['branch_id' => $branchId, 'currency' => $data['currency']])
+                    : RatePlan::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($plan->id); // estado actual, sob lock
                 $plan->fill(Arr::except($data, ['branch_id', 'currency', ...($plan->exists ? ['code'] : [])]));
                 $plan->save();
 

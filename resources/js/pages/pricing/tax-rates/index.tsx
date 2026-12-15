@@ -25,7 +25,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/components/ui/table';
-import { formatDate, formatPercent, percentInput } from '@/lib/format';
+import { formatDate, formatPercent } from '@/lib/format';
 import taxRatesRoutes from '@/routes/pricing/tax-rates';
 
 type TaxRate = {
@@ -155,7 +155,9 @@ export default function TaxRatesIndex({
                                     : `Editar ${editing.code}`}
                             </DialogTitle>
                             <DialogDescription>
-                                O código liga a taxa aos tarifários (ex.: IVA).
+                                {editing === 'new'
+                                    ? 'O código liga a taxa aos tarifários (ex.: IVA). Código, taxa e início não se alteram depois.'
+                                    : `${formatPercent(editing.rate_bp)} em vigor desde ${formatDate(editing.valid_from)}. Para mudar a taxa, crie uma nova com outra data de início.`}
                             </DialogDescription>
                         </DialogHeader>
                         <Form
@@ -172,25 +174,25 @@ export default function TaxRatesIndex({
                                 return (
                                     <>
                                         <div className="grid gap-4 sm:grid-cols-2">
-                                            <TextField
-                                                label="Código"
-                                                name="code"
-                                                error={errors.code}
-                                                defaultValue={t?.code}
-                                                required
-                                                maxLength={20}
-                                                mono
-                                            />
-                                            <TextField
-                                                label="Taxa (%)"
-                                                name="rate"
-                                                inputMode="decimal"
-                                                error={errors.rate_bp}
-                                                defaultValue={percentInput(
-                                                    t?.rate_bp,
-                                                )}
-                                                required
-                                            />
+                                            {!t && (
+                                                <>
+                                                    <TextField
+                                                        label="Código"
+                                                        name="code"
+                                                        error={errors.code}
+                                                        required
+                                                        maxLength={20}
+                                                        mono
+                                                    />
+                                                    <TextField
+                                                        label="Taxa (%)"
+                                                        name="rate"
+                                                        inputMode="decimal"
+                                                        error={errors.rate_bp}
+                                                        required
+                                                    />
+                                                </>
+                                            )}
                                             <TextField
                                                 label="Nome"
                                                 name="name"
@@ -200,14 +202,15 @@ export default function TaxRatesIndex({
                                                 maxLength={120}
                                                 className="sm:col-span-2"
                                             />
-                                            <TextField
-                                                label="Em vigor desde"
-                                                name="valid_from"
-                                                type="date"
-                                                error={errors.valid_from}
-                                                defaultValue={t?.valid_from}
-                                                required
-                                            />
+                                            {!t && (
+                                                <TextField
+                                                    label="Em vigor desde"
+                                                    name="valid_from"
+                                                    type="date"
+                                                    error={errors.valid_from}
+                                                    required
+                                                />
+                                            )}
                                             <TextField
                                                 label="Até"
                                                 name="valid_to"

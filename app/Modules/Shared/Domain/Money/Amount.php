@@ -27,6 +27,24 @@ final class Amount
         return $q * $b + intdiv(2 * $r * $b + $d, 2 * $d);
     }
 
+    /**
+     * Produto de inteiros com verificação de overflow (sem passar a float em silêncio).
+     *
+     * @throws \OverflowException
+     */
+    public static function mul(int ...$factors): int
+    {
+        $result = 1;
+        foreach ($factors as $factor) {
+            if ($factor !== 0 && abs($result) > intdiv(PHP_INT_MAX, abs($factor))) {
+                throw new \OverflowException('Valor demasiado grande.');
+            }
+            $result *= $factor;
+        }
+
+        return $result;
+    }
+
     /** Valor × (1 + bp/10000). */
     public static function adjust(int $amount, int $basisPoints): int
     {

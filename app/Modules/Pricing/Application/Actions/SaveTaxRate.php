@@ -15,6 +15,10 @@ class SaveTaxRate
     public function handle(array $data, ?TaxRate $rate = null): TaxRate
     {
         try {
+            if ($rate !== null) {
+                // Só o nome, o fim da vigência e o estado (o resto é imutável: ADR 006).
+                $data = array_intersect_key($data, array_flip(['name', 'valid_to', 'is_active']));
+            }
             $rate ??= new TaxRate;
             $rate->fill($data)->save();
 

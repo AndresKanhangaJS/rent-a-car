@@ -18,13 +18,14 @@ class SaveCorporateAgreement
         $discount = ($data['mode'] ?? null) === AgreementMode::Discount->value;
         $data['discount_bp'] = $discount ? $data['discount_bp'] : null;
         $data['rate_plan_id'] = $discount ? null : $data['rate_plan_id'];
+        $data['discount_includes_extras'] = $discount && ($data['discount_includes_extras'] ?? false);
         if ($data['unlimited_km'] ?? false) {
             $data['km_included_per_day'] = null;
         }
 
         try {
-            $agreement ??= new CorporateAgreement(['branch_id' => (int) $data['branch_id'], 'customer_id' => (int) $data['customer_id']]);
-            unset($data['branch_id'], $data['customer_id']);
+            $agreement ??= new CorporateAgreement(['branch_id' => (int) $data['branch_id'], 'customer_id' => (int) $data['customer_id'], 'currency' => $data['currency'] ?? 'AOA']);
+            unset($data['branch_id'], $data['customer_id'], $data['currency']);
             if ($agreement->exists) {
                 unset($data['code']);
             }
