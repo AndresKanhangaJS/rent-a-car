@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Modules\Fleet\Application\Actions\RegisterVehicle;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleCategory;
 use App\Modules\Fleet\Domain\Models\VehicleMake;
@@ -11,6 +12,7 @@ use App\Modules\Identity\Domain\Enums\Role;
 use App\Modules\Organization\Domain\Enums\Province;
 use App\Modules\Organization\Domain\Models\Branch;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Arr;
 
 /**
  * Dados de DEMONSTRAÇÃO para desenvolvimento. Nunca executar em produção.
@@ -78,12 +80,19 @@ class DatabaseSeeder extends Seeder
             }
         }
 
+        // Pela Action, para os dados de demonstração terem histórico de estado e km (CA-01).
+        $register = app(RegisterVehicle::class);
+
         foreach ($branches as $branch) {
-            Vehicle::factory()->count(12)->state(fn () => [
-                'branch_id' => $branch->id,
-                'category_id' => $categories->random()->id,
-                'model_id' => $models->random()->id,
-            ])->create();
+            for ($i = 0; $i < 12; $i++) {
+                $vehicle = Vehicle::factory()->make([
+                    'branch_id' => $branch->id,
+                    'category_id' => $categories->random()->id,
+                    'model_id' => $models->random()->id,
+                ]);
+
+                $register->handle(Arr::except($vehicle->getAttributes(), ['status_id', 'plate_normalized']), null);
+            }
         }
     }
 }

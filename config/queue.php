@@ -73,6 +73,16 @@ return [
             'after_commit' => false,
         ],
 
+        // Importações (ADR 009): jobs até 600 s; retry_after tem de ser maior que o timeout do worker.
+        'redis-imports' => [
+            'driver' => 'redis',
+            'connection' => env('REDIS_QUEUE_CONNECTION', 'default'),
+            'queue' => 'imports',
+            'retry_after' => 660,
+            'block_for' => null,
+            'after_commit' => true,
+        ],
+
         'deferred' => [
             'driver' => 'deferred',
         ],

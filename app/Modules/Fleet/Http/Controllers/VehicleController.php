@@ -17,6 +17,7 @@ use App\Modules\Fleet\Domain\Models\VehicleCategory;
 use App\Modules\Fleet\Domain\Models\VehicleMake;
 use App\Modules\Fleet\Domain\Models\VehicleStatus;
 use App\Modules\Fleet\Domain\Models\VehicleStatusChange;
+use App\Modules\Fleet\Domain\Models\VehicleTransfer;
 use App\Modules\Fleet\Domain\StatusTransitions;
 use App\Modules\Fleet\Http\Requests\OdometerRequest;
 use App\Modules\Fleet\Http\Requests\VehicleRequest;
@@ -107,7 +108,7 @@ class VehicleController extends Controller
 
         $statusHistory = $vehicle->statusChanges()
             ->with(['fromStatus:id,name,colour', 'toStatus:id,name,colour', 'author:id,name'])
-            ->latest('id')->limit(50)->get()
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(50)->get()
             ->map(fn (VehicleStatusChange $c) => [
                 'id' => $c->id,
                 'from' => $c->fromStatus?->name,
@@ -118,12 +119,12 @@ class VehicleController extends Controller
                 'created_at' => $c->created_at->toIso8601String(),
             ]);
 
-        $odometer = $vehicle->odometerReadings()->with('author:id,name')->latest('id')->limit(20)->get()
+        $odometer = $vehicle->odometerReadings()->with('author:id,name')->orderByDesc('created_at')->orderByDesc('id')->limit(20)->get()
             ->map(fn ($r) => ['id' => $r->id, 'km' => $r->km, 'source' => $r->source, 'author' => $r->author?->name, 'created_at' => $r->created_at->toIso8601String()]);
 
         $transfers = $vehicle->transfers()->withoutGlobalScopes()
             ->with(['fromBranch:id,code,name', 'toBranch:id,code,name'])
-            ->latest('id')->limit(20)->get();
+            ->orderByDesc('requested_at')->orderByDesc('id')->limit(20)->get();
 
         $statuses = VehicleStatus::query()->where('is_active', true)->orderBy('sort_order')->get();
 
@@ -131,7 +132,19 @@ class VehicleController extends Controller
             'vehicle' => VehicleResource::make($vehicle),
             'statusHistory' => $statusHistory,
             'odometerHistory' => $odometer,
-            'transfers' => TransferResource::collection($transfers),
+            // Sem fleet.transfers.view (Balcão, Financeiro): só o resumo, sem observações nem motorista.
+            'transfers' => $request->user()?->can('viewAny', VehicleTransfer::class)
+                ? TransferResource::collection($transfers)
+                : $transfers->map(fn (VehicleTransfer $t) => [
+                    'id' => $t->id,
+                    'status' => $t->status->value,
+                    'status_label' => $t->status->label(),
+                    'from_branch' => ['id' => $t->fromBranch->id, 'code' => $t->fromBranch->code, 'name' => $t->fromBranch->name],
+                    'to_branch' => ['id' => $t->toBranch->id, 'code' => $t->toBranch->code, 'name' => $t->toBranch->name],
+                    'requested_at' => $t->requested_at->toIso8601String(),
+                    'dispatched_at' => $t->dispatched_at?->toIso8601String(),
+                    'received_at' => $t->received_at?->toIso8601String(),
+                ]),
             'nextStatuses' => VehicleStatusResource::collection(
                 $statuses->filter(fn (VehicleStatus $s) => StatusTransitions::allowsManual($vehicle->status, $s))->values()
             ),

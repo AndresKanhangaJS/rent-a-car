@@ -76,6 +76,10 @@ class ImportController extends Controller
             'user_id' => $user->id,
         ]);
 
+        activity('import')->event('import-uploaded')->causedBy($user)->performedOn($import)
+            ->withProperties(['type' => $import->type, 'file' => $import->original_name])
+            ->log('Ficheiro de importação carregado');
+
         ProcessImport::dispatch($import->id);
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Ficheiro recebido. A validação está em curso.']);
@@ -116,7 +120,8 @@ class ImportController extends Controller
 
     private static function safeCell(string $value): string
     {
-        return preg_match('/^[=+\-@\t\r]/', $value) === 1 ? "'".$value : $value;
+        // Fórmulas (também precedidas de espaços) e DDE com «|» não são interpretadas pela folha de cálculo.
+        return preg_match('/^(\s*[=+\-@|]|[\t\r])/u', $value) === 1 ? "'".$value : $value;
     }
 
     /**

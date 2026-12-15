@@ -73,11 +73,16 @@ class CatalogImporter implements Importer
 
     public function store(array $rows, User $user): void
     {
-        foreach ($rows as $row) {
-            $make = VehicleMake::query()->whereRaw('lower(name) = ?', [mb_strtolower($row['make'])])->first()
-                ?? VehicleMake::query()->create(['name' => $row['make'], 'is_active' => true]);
+        /** @var array<string, int> $makes */
+        $makes = [];
 
-            VehicleModel::query()->create(['make_id' => $make->id, 'name' => $row['model'], 'is_active' => true]);
+        foreach ($rows as $row) {
+            $key = mb_strtolower($row['make']);
+            // Collation utf8mb4_unicode_ci: comparação sem maiúsculas que usa o índice único.
+            $makes[$key] ??= VehicleMake::query()->where('name', $row['make'])->value('id')
+                ?? VehicleMake::query()->create(['name' => $row['make'], 'is_active' => true])->id;
+
+            VehicleModel::query()->create(['make_id' => $makes[$key], 'name' => $row['model'], 'is_active' => true]);
         }
     }
 

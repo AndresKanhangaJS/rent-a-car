@@ -10,6 +10,7 @@ use App\Modules\Fleet\Application\Actions\ReceiveTransfer;
 use App\Modules\Fleet\Application\Actions\RequestTransfer;
 use App\Modules\Fleet\Domain\Enums\FuelLevel;
 use App\Modules\Fleet\Domain\Enums\TransferStatus;
+use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleTransfer;
 use App\Modules\Fleet\Http\Requests\TransferMovementRequest;
 use App\Modules\Fleet\Http\Requests\TransferRequest;
@@ -44,7 +45,7 @@ class TransferController extends Controller
             ->when($branch && $direction === 'outgoing', fn (Builder $q) => $q->where('from_branch_id', $branch))
             ->when($branch && $direction === 'incoming', fn (Builder $q) => $q->where('to_branch_id', $branch))
             ->when($branch && ! in_array($direction, ['outgoing', 'incoming'], true), fn (Builder $q) => $q->where(fn ($w) => $w->where('from_branch_id', $branch)->orWhere('to_branch_id', $branch)))
-            ->when($list->search !== '', fn (Builder $q) => $q->whereHas('vehicle', fn ($v) => $v->withoutGlobalScopes()->where('plate', 'like', '%'.addcslashes($list->search, '%_\\').'%')))
+            ->when($list->search !== '', fn (Builder $q) => $q->whereHas('vehicle', fn ($v) => $v->withoutGlobalScopes()->where('plate_normalized', 'like', '%'.addcslashes(Vehicle::normalizePlate($list->search), '%_\\').'%')))
             ->orderBy($list->sort, $list->direction)
             ->orderByDesc('id');
 

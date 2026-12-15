@@ -11,21 +11,34 @@ use OpenSpout\Reader\CSV\Reader as CsvReader;
 use OpenSpout\Reader\XLSX\Reader as XlsxReader;
 use OpenSpout\Writer\XLSX\Writer as XlsxWriter;
 use RuntimeException;
+use ZipArchive;
 
 /** Leitura (streaming) e escrita de .xlsx/.csv com openspout (ADR 009). */
 final class SpreadsheetFile
 {
+    /** Protecção contra «zip bombs»: tamanho descomprimido máximo de um .xlsx. */
+    public const int MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
+
+    public const int MAX_ZIP_ENTRIES = 500;
+
+    /** Texto máximo por célula (nenhum campo importável é maior). */
+    public const int MAX_CELL_LENGTH = 2000;
+
     /**
      * Lê a primeira folha: devolve as linhas como [chave de coluna => valor], indexadas pelo nº da linha no ficheiro.
-     * Linhas totalmente vazias são ignoradas.
+     * Linhas totalmente vazias são ignoradas, mas contam para o limite físico `$maxLines`.
      *
      * @param  array<string, array{header: string, example: string, required: bool}>  $columns
      * @return \Generator<int, array<string, string>>
      *
      * @throws RuntimeException se o cabeçalho não corresponder ao modelo
      */
-    public static function rows(string $path, string $extension, array $columns): \Generator
+    public static function rows(string $path, string $extension, array $columns, int $maxLines = 10_001): \Generator
     {
+        if (strtolower($extension) !== 'csv') {
+            self::assertSafeXlsx($path);
+        }
+
         $reader = strtolower($extension) === 'csv'
             ? new CsvReader(new CsvOptions(FIELD_DELIMITER: self::detectDelimiter($path)))
             : new XlsxReader;
@@ -38,8 +51,17 @@ final class SpreadsheetFile
                 $line = 0;
 
                 foreach ($sheet->getRowIterator() as $row) {
-                    $line++;
+                    if (++$line > $maxLines) {
+                        throw new RuntimeException('O ficheiro tem demasiadas linhas (incluindo linhas vazias). Remova as linhas vazias ou divida-o.');
+                    }
+
                     $values = array_map(self::cell(...), $row->toArray());
+
+                    foreach ($values as $value) {
+                        if (mb_strlen($value) > self::MAX_CELL_LENGTH) {
+                            throw new RuntimeException("Linha {$line}: uma célula excede ".self::MAX_CELL_LENGTH.' caracteres.');
+                        }
+                    }
 
                     if ($map === null) {
                         $map = self::mapHeader($values, $columns);
@@ -126,6 +148,32 @@ final class SpreadsheetFile
             is_scalar($value) => trim((string) $value),
             default => '',
         };
+    }
+
+    private static function assertSafeXlsx(string $path): void
+    {
+        $zip = new ZipArchive;
+
+        if ($zip->open($path, ZipArchive::RDONLY) !== true) {
+            throw new RuntimeException('O ficheiro .xlsx é inválido ou está danificado.');
+        }
+
+        try {
+            if ($zip->numFiles > self::MAX_ZIP_ENTRIES) {
+                throw new RuntimeException('O ficheiro .xlsx tem uma estrutura inválida.');
+            }
+
+            $total = 0;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $total += (int) ($zip->statIndex($i)['size'] ?? 0);
+
+                if ($total > self::MAX_UNCOMPRESSED_BYTES) {
+                    throw new RuntimeException('O conteúdo do ficheiro é demasiado grande. Divida-o em vários ficheiros.');
+                }
+            }
+        } finally {
+            $zip->close();
+        }
     }
 
     private static function slug(string $value): string

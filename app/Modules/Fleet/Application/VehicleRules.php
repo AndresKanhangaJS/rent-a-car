@@ -9,8 +9,10 @@ use App\Modules\Fleet\Domain\Enums\Transmission;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Organization\Application\BranchAccess;
 use Closure;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Regras de validação da viatura (spec Frota §10). Partilhadas pelo formulário e pela importação (RN-12).
@@ -122,5 +124,13 @@ final class VehicleRules
     private static function activeOrCurrent(string $table, ?int $current): Exists
     {
         return Rule::exists($table, 'id')->where(fn ($q) => $q->where('is_active', true)->when($current, fn ($q) => $q->orWhere('id', $current)));
+    }
+
+    /** Corrida entre validação e gravação: o índice único da BD decide; o utilizador recebe 422, não 500. */
+    public static function fromUniqueViolation(UniqueConstraintViolationException $e): ValidationException
+    {
+        return str_contains($e->getMessage(), 'vehicles_vin_unique')
+            ? ValidationException::withMessages(['vin' => 'Já existe uma viatura com este VIN.'])
+            : ValidationException::withMessages(['plate' => 'Já existe uma viatura com esta matrícula.']);
     }
 }

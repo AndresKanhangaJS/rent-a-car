@@ -8,10 +8,13 @@ use App\Modules\Fleet\Domain\Models\VehicleModel;
 use App\Modules\Identity\Domain\Enums\Role;
 use App\Modules\Organization\Domain\Models\Branch;
 use App\Modules\Shared\Domain\Models\Import;
+use App\Modules\Shared\Import\ImportRegistry;
+use App\Modules\Shared\Import\ProcessImport;
 use Database\Factories\VehicleFactory;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use Spatie\Activitylog\Support\CauserResolver;
 
 beforeEach(function () {
     Storage::fake('local');
@@ -60,7 +63,67 @@ test('a valid file imports every row and is audited', function () {
         ->and(AuditEntry::query()->where('event', 'import-completed')->where('causer_id', $tech->id)->exists())->toBeTrue();
 
     $vehicle = Vehicle::query()->withoutGlobalScopes()->where('plate', 'LD-11-11-AA')->sole();
-    expect($vehicle->odometerReadings()->value('source'))->toBe('import');
+    expect($vehicle->odometerReadings()->value('source'))->toBe('import')
+        ->and($vehicle->odometer_km)->toBe(12000)
+        ->and($vehicle->status->code)->toBe('available')
+        ->and($vehicle->statusChanges()->value('branch_id'))->toBe($this->branch->id)
+        ->and(AuditEntry::query()->where('subject_id', $vehicle->id)->where('event', 'created')->where('causer_id', $tech->id)->exists())->toBeTrue()
+        ->and(AuditEntry::query()->where('event', 'import-uploaded')->where('causer_id', $tech->id)->exists())->toBeTrue();
+});
+
+test('rows that duplicate vehicles already in the fleet are reported', function () {
+    $existing = vehicleIn($this->branch, ['plate' => 'LD-55-55-CC', 'plate_normalized' => 'LD5555CC']);
+
+    $this->actingAs(admin())->post(route('imports.store'), ['type' => 'fleet.vehicles', 'file' => vehiclesCsv([
+        vehicleRow(['plate' => 'ld 55 55 cc']),
+        vehicleRow(['vin' => $existing->vin]),
+    ])]);
+
+    $errors = collect(Import::query()->sole()->errors);
+    expect($errors->firstWhere('line', 2)['message'])->toBe('Já existe uma viatura com esta matrícula.')
+        ->and($errors->firstWhere('line', 3)['message'])->toBe('Já existe uma viatura com este VIN.')
+        ->and(AuditEntry::query()->where('event', 'import-failed')->exists())->toBeTrue();
+});
+
+// Revisão de segurança: «zip bomb», linhas vazias, células enormes
+test('xlsx files that expand beyond the limit are rejected before parsing', function () {
+    $path = tempnam(sys_get_temp_dir(), 'bomb');
+    $zip = new ZipArchive;
+    $zip->open($path, ZipArchive::OVERWRITE);
+    $zip->addFromString('xl/worksheets/sheet1.xml', str_repeat('0', 51 * 1024 * 1024));
+    $zip->close();
+
+    $this->actingAs(admin())->post(route('imports.store'), ['type' => 'fleet.vehicles', 'file' => new UploadedFile($path, 'frota.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true)]);
+
+    $import = Import::query()->sole();
+    expect($import->status)->toBe('failed')
+        ->and($import->errors[0]['message'])->toContain('demasiado grande');
+});
+
+test('files padded with empty lines are rejected', function () {
+    $csv = "branch,category,make,model,plate,vin,year,colour,fuel_type,transmission,seats,odometer_km\n".str_repeat(",,,,,,,,,,,\n", Import::MAX_ROWS * 2 + 5);
+
+    $this->actingAs(admin())->post(route('imports.store'), ['type' => 'fleet.vehicles', 'file' => UploadedFile::fake()->createWithContent('frota.csv', $csv)]);
+
+    expect(Import::query()->sole()->errors[0]['message'])->toContain('demasiadas linhas');
+});
+
+test('oversized cells are rejected', function () {
+    $this->actingAs(admin())->post(route('imports.store'), ['type' => 'fleet.vehicles', 'file' => vehiclesCsv([vehicleRow(['notes' => str_repeat('x', 3000)])])]);
+
+    expect(Import::query()->sole()->errors[0]['message'])->toContain('excede');
+});
+
+test('an interrupted import is marked as failed and is not processed twice', function () {
+    $admin = admin();
+    $import = Import::query()->create(['type' => 'fleet.vehicles', 'status' => 'processing', 'original_name' => 'f.csv', 'path' => 'imports/x.csv', 'user_id' => $admin->id]);
+
+    (new ProcessImport($import->id))->handle(app(ImportRegistry::class), app(CauserResolver::class));
+    expect($import->fresh()->status)->toBe('processing');
+
+    (new ProcessImport($import->id))->failed(new RuntimeException('timeout'));
+    expect($import->fresh()->status)->toBe('failed')
+        ->and($import->fresh()->errors[0]['message'])->toContain('interrompida');
 });
 
 // T-11 / CA-10 / RN-12

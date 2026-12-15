@@ -20,7 +20,7 @@ use LogicException;
  * @property Carbon $created_at
  * @property-read User|null $author
  */
-#[Fillable(['vehicle_id', 'km', 'source', 'recorded_by'])]
+#[Fillable(['vehicle_id', 'branch_id', 'km', 'source', 'recorded_by'])]
 class OdometerReading extends Model
 {
     public const ?string UPDATED_AT = null;

@@ -32,8 +32,8 @@ class ReceiveTransfer
                 throw ValidationException::withMessages(['km' => 'A quilometragem de chegada não pode ser inferior à de saída ('.number_format((int) $locked->dispatch_km, 0, ',', '.').' km).']);
             }
 
-            $this->history->recordOdometer($vehicle, $km, 'transfer', $by, 'km');
             $vehicle->forceFill(['branch_id' => $locked->to_branch_id])->save();
+            $this->history->recordOdometer($vehicle, $km, 'transfer', $by, 'km');
             $this->history->changeStatus($vehicle, VehicleStatus::system(SystemStatus::Available), null, $by);
 
             $locked->update([

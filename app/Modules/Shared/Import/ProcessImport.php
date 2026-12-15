@@ -25,25 +25,35 @@ class ProcessImport implements ShouldQueue
 
     public int $timeout = 600;
 
-    public function __construct(public readonly int $importId) {}
+    public function __construct(public readonly int $importId)
+    {
+        // Fila própria: importações longas não atrasam emails/MFA e têm retry_after > timeout (ver config/queue.php).
+        $this->onQueue('imports');
+
+        if (config('queue.default') === 'redis') {
+            $this->onConnection('redis-imports');
+        }
+    }
 
     public function handle(ImportRegistry $registry, CauserResolver $causer): void
     {
-        $import = Import::query()->findOrFail($this->importId);
-        $user = User::query()->findOrFail($import->user_id);
+        // Transição atómica: só um worker processa a importação (evita duplicação em reentregas).
+        $claimed = Import::query()->whereKey($this->importId)->where('status', 'pending')->update(['status' => 'processing']);
 
-        if ($import->status !== 'pending' || ! $user->is_active) {
+        if ($claimed === 0) {
             return;
         }
 
-        $import->update(['status' => 'processing']);
-        $importer = $registry->make($import->type);
+        $import = Import::query()->findOrFail($this->importId);
+        $user = User::query()->findOrFail($import->user_id);
 
         Auth::setUser($user);
         $causer->setCauser($user);
 
         try {
-            if (! $importer->authorize($user)) {
+            $importer = $registry->make($import->type);
+
+            if (! $user->is_active || ! $importer->authorize($user)) {
                 $this->fail($import, [['line' => 0, 'column' => '', 'message' => 'Sem permissão para este tipo de importação.']], 0);
 
                 return;
@@ -75,6 +85,18 @@ class ProcessImport implements ShouldQueue
         }
     }
 
+    /** Worker morto ou tempo limite: a importação não fica eternamente «A validar». */
+    public function failed(?Throwable $exception): void
+    {
+        $import = Import::query()->find($this->importId);
+
+        if ($import === null || ! in_array($import->status, ['pending', 'processing'], true)) {
+            return;
+        }
+
+        $this->fail($import, [['line' => 0, 'column' => '', 'message' => 'A importação foi interrompida (tempo limite ou falha do servidor). Nada foi importado; volte a carregar o ficheiro.']], 0);
+    }
+
     /**
      * @return array{0: list<array<string, mixed>>, 1: list<array{line: int, column: string, message: string}>, 2: int}
      */
@@ -86,7 +108,9 @@ class ProcessImport implements ShouldQueue
         $errors = [];
         $total = 0;
 
-        foreach (SpreadsheetFile::rows($path, pathinfo($import->original_name, PATHINFO_EXTENSION), $columns) as $line => $row) {
+        $extension = pathinfo($import->original_name, PATHINFO_EXTENSION);
+
+        foreach (SpreadsheetFile::rows($path, $extension, $columns, Import::MAX_ROWS * 2 + 1) as $line => $row) {
             if (++$total > Import::MAX_ROWS) {
                 throw new RuntimeException('O ficheiro tem mais de '.Import::MAX_ROWS.' linhas. Divida-o em vários ficheiros.');
             }
@@ -117,5 +141,9 @@ class ProcessImport implements ShouldQueue
     private function fail(Import $import, array $errors, int $total): void
     {
         $import->update(['status' => 'failed', 'errors' => $errors, 'rows_total' => $total, 'rows_imported' => 0, 'finished_at' => now()]);
+
+        activity('import')->event('import-failed')->causedBy($import->user)->performedOn($import)
+            ->withProperties(['type' => $import->type, 'file' => $import->original_name, 'rows' => $total, 'errors' => count($errors)])
+            ->log('Importação recusada: '.count($errors).' erro(s)');
     }
 }

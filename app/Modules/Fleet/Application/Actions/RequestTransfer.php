@@ -8,6 +8,7 @@ use App\Modules\Fleet\Domain\Enums\TransferStatus;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleTransfer;
 use App\Modules\Organization\Domain\Models\Branch;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -37,16 +38,20 @@ class RequestTransfer
                 throw ValidationException::withMessages(['vehicle_id' => 'A viatura já tem uma transferência em curso.']);
             }
 
-            $transfer = VehicleTransfer::query()->create([
-                'vehicle_id' => $locked->id,
-                'from_branch_id' => $locked->branch_id,
-                'to_branch_id' => $to->id,
-                'status' => TransferStatus::Requested,
-                'expected_on' => $expectedOn,
-                'notes' => $notes,
-                'requested_by' => $by->id,
-                'requested_at' => now(),
-            ]);
+            try {
+                $transfer = VehicleTransfer::query()->create([
+                    'vehicle_id' => $locked->id,
+                    'from_branch_id' => $locked->branch_id,
+                    'to_branch_id' => $to->id,
+                    'status' => TransferStatus::Requested,
+                    'expected_on' => $expectedOn,
+                    'notes' => $notes,
+                    'requested_by' => $by->id,
+                    'requested_at' => now(),
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                throw ValidationException::withMessages(['vehicle_id' => 'A viatura já tem uma transferência em curso.']);
+            }
 
             $this->audit($transfer, $by, 'transfer-requested', "Transferência pedida para {$to->name}");
 

@@ -2,7 +2,9 @@
 
 namespace App\Modules\Fleet\Application\Actions;
 
+use App\Modules\Fleet\Application\VehicleRules;
 use App\Modules\Fleet\Domain\Models\Vehicle;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /** RF-05: dados descritivos. Delegação, estado e km mudam só pelas Actions próprias. */
@@ -15,17 +17,21 @@ class UpdateVehicle
      */
     public function handle(Vehicle $vehicle, array $data): Vehicle
     {
-        return DB::transaction(function () use ($vehicle, $data) {
-            $data = array_diff_key($data, array_flip(self::LOCKED));
+        try {
+            return DB::transaction(function () use ($vehicle, $data) {
+                $data = array_diff_key($data, array_flip(self::LOCKED));
 
-            if (isset($data['plate'])) {
-                $data['plate'] = mb_strtoupper(trim((string) $data['plate']));
-                $data['plate_normalized'] = Vehicle::normalizePlate($data['plate']);
-            }
+                if (isset($data['plate'])) {
+                    $data['plate'] = mb_strtoupper(trim((string) $data['plate']));
+                    $data['plate_normalized'] = Vehicle::normalizePlate($data['plate']);
+                }
 
-            $vehicle->update($data);
+                $vehicle->update($data);
 
-            return $vehicle;
-        });
+                return $vehicle;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            throw VehicleRules::fromUniqueViolation($e);
+        }
     }
 }

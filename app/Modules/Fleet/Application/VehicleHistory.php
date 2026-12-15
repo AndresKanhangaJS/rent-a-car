@@ -28,6 +28,7 @@ class VehicleHistory
 
         VehicleStatusChange::query()->create([
             'vehicle_id' => $vehicle->id,
+            'branch_id' => $vehicle->branch_id,
             'from_status_id' => $from,
             'to_status_id' => $to->id,
             'reason' => $reason,
@@ -52,6 +53,7 @@ class VehicleHistory
 
         OdometerReading::query()->create([
             'vehicle_id' => $vehicle->id,
+            'branch_id' => $vehicle->branch_id,
             'km' => $km,
             'source' => $source,
             'recorded_by' => $by?->id,

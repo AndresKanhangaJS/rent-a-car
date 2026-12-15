@@ -3,7 +3,7 @@
 namespace App\Modules\Fleet\Imports;
 
 use App\Models\User;
-use App\Modules\Fleet\Application\Actions\RegisterVehicle;
+use App\Modules\Fleet\Application\Actions\ImportVehicles;
 use App\Modules\Fleet\Application\VehicleRules;
 use App\Modules\Fleet\Domain\Enums\FuelType;
 use App\Modules\Fleet\Domain\Enums\Ownership;
@@ -11,9 +11,11 @@ use App\Modules\Fleet\Domain\Enums\Transmission;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleCategory;
 use App\Modules\Fleet\Domain\Models\VehicleModel;
+use App\Modules\Organization\Application\BranchAccess;
 use App\Modules\Organization\Domain\Models\Branch;
 use App\Modules\Shared\Import\Importer;
 use BackedEnum;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 
@@ -37,13 +39,19 @@ class VehiclesImporter implements Importer
     /** @var array<string, int>|null */
     private ?array $models = null;
 
+    /** @var array<string, true>|null matrículas existentes (país|normalizada) */
+    private ?array $existingPlates = null;
+
+    /** @var array<string, true>|null */
+    private ?array $existingVins = null;
+
     /** @var array<string, true> */
     private array $seenPlates = [];
 
     /** @var array<string, true> */
     private array $seenVins = [];
 
-    public function __construct(private readonly RegisterVehicle $register) {}
+    public function __construct(private readonly ImportVehicles $import, private readonly BranchAccess $access) {}
 
     public function type(): string
     {
@@ -119,15 +127,28 @@ class VehiclesImporter implements Importer
             'notes' => ($row['notes'] ?? '') === '' ? null : $row['notes'],
         ]);
 
-        $validator = Validator::make($input, VehicleRules::rules($user, $input), VehicleRules::messages(), VehicleRules::attributes());
+        // Mesmas regras do formulário (RN-12), sem as que consultam a BD por linha: delegação, categoria e
+        // modelo já vêm resolvidos dos catálogos em memória; acesso, matrícula e VIN verificam-se abaixo.
+        $rules = array_map(fn (array $r) => array_values(array_filter($r, 'is_string')), VehicleRules::rules($user, $input));
+        $validator = Validator::make($input, $rules, VehicleRules::messages(), VehicleRules::attributes());
+
+        if ($branchId !== null && ! $this->access->canAccess($user, $branchId)) {
+            $errors['branch'] = 'Não tem acesso a esta delegação.';
+        }
 
         foreach ($validator->errors()->messages() as $field => $messages) {
             $column = self::FIELD_TO_COLUMN[$field] ?? $field;
             $errors[$column] ??= $messages[0];
         }
 
-        // Duplicados dentro do próprio ficheiro.
+        // Duplicados na frota e dentro do próprio ficheiro.
         $plateKey = ($input['plate_country'] ?? 'AO').'|'.Vehicle::normalizePlate((string) $input['plate']);
+        if ($input['plate'] !== '' && isset($this->existingPlates[$plateKey])) {
+            $errors['plate'] ??= 'Já existe uma viatura com esta matrícula.';
+        }
+        if ($input['vin'] !== '' && isset($this->existingVins[$input['vin']])) {
+            $errors['vin'] ??= 'Já existe uma viatura com este VIN.';
+        }
         if ($input['plate'] !== '' && isset($this->seenPlates[$plateKey])) {
             $errors['plate'] ??= 'Matrícula repetida no ficheiro.';
         }
@@ -142,9 +163,7 @@ class VehiclesImporter implements Importer
 
     public function store(array $rows, User $user): void
     {
-        foreach ($rows as $data) {
-            $this->register->handle($data, $user, 'import');
-        }
+        $this->import->handle($rows, $user);
     }
 
     private function loadLookups(): void
@@ -156,6 +175,14 @@ class VehiclesImporter implements Importer
         $this->models ??= VehicleModel::query()->where('is_active', true)
             ->whereHas('make', fn ($q) => $q->where('is_active', true))->with('make:id,name')->get(['id', 'make_id', 'name'])
             ->mapWithKeys(fn (VehicleModel $m) => [self::key($m->make->name).'|'.self::key($m->name) => $m->id])->all();
+
+        if ($this->existingPlates === null) {
+            $this->existingPlates = $this->existingVins = [];
+            foreach (DB::table('vehicles')->select(['plate_country', 'plate_normalized', 'vin'])->cursor() as $v) {
+                $this->existingPlates[$v->plate_country.'|'.$v->plate_normalized] = true;
+                $this->existingVins[$v->vin] = true;
+            }
+        }
     }
 
     private static function key(string $value): string

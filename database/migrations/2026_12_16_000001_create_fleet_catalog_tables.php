@@ -12,7 +12,7 @@ return new class extends Migration
         Schema::create('vehicle_categories', function (Blueprint $table) {
             $table->id();
             $table->string('code', 20)->unique();
-            $table->string('name', 120);
+            $table->string('name', 120)->unique();
             $table->string('acriss_code', 4)->nullable();
             $table->string('description', 500)->nullable();
             $table->boolean('is_active')->default(true);
@@ -41,7 +41,7 @@ return new class extends Migration
         Schema::create('vehicle_statuses', function (Blueprint $table) {
             $table->id();
             $table->string('code', 40)->unique();
-            $table->string('name', 80);
+            $table->string('name', 80)->unique();
             $table->string('kind', 20); // system | unavailable
             $table->string('colour', 20)->default('neutral');
             $table->boolean('requires_reason')->default(false);

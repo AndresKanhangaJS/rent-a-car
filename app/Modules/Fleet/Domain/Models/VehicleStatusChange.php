@@ -23,7 +23,7 @@ use LogicException;
  * @property-read VehicleStatus $toStatus
  * @property-read User|null $author
  */
-#[Fillable(['vehicle_id', 'from_status_id', 'to_status_id', 'reason', 'changed_by'])]
+#[Fillable(['vehicle_id', 'branch_id', 'from_status_id', 'to_status_id', 'reason', 'changed_by'])]
 class VehicleStatusChange extends Model
 {
     public const ?string UPDATED_AT = null;
