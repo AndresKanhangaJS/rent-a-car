@@ -32,7 +32,7 @@ Sem `make`: `docker compose exec app <comando>` (ver `Makefile`).
 
 ## Dados de desenvolvimento e bootstrap
 
-- `make fresh` recria a BD com dados de demonstração (password `password`): `admin@`, `direccao@`, `auditor@`, `gestor@`, `balcao@`, `frota@rentacar.test`. Papéis com MFA obrigatório (admin, direcção, gestor) são encaminhados no 1.º login para configurar o TOTP, excepto com `MFA_ENFORCED=false` no `.env` local (só desenvolvimento; testes e produção usam `true`). A prova de email (RN-12) está suspensa (`MFA_ENROLMENT_EMAIL_PROOF=false`). Emails saem pela fila → `make workers` + Mailpit (:8025).
+- `make fresh` recria a BD com dados de demonstração (password `password`): `admin@`, `direccao@`, `auditor@`, `gestor@`, `balcao@`, `frota@rentacar.test`. Papéis com MFA obrigatório (admin, direcção, gestor) são encaminhados no 1.º login para configurar o TOTP, excepto com `MFA_ENFORCED=false` no `.env` local (só desenvolvimento; testes e produção usam `true`). A prova de email (RN-12) está suspensa (`MFA_ENROLMENT_EMAIL_PROOF=false`). Emails e importações saem pela fila → `make workers` + Mailpit (:8025). O seed inclui frota de demonstração (3 delegações, 36 viaturas).
 - Produção: `php artisan db:seed --class=RolesAndPermissionsSeeder --force` em cada deploy; primeiro administrador com `php artisan identity:create-admin`.
 
 ## Arquitectura (resumo — detalhes em docs/architecture/overview.md)
@@ -42,7 +42,8 @@ Sem `make`: `docker compose exec app <comando>` (ver `Makefile`).
 - Módulos comunicam por Actions públicas e Events; **não** importar Models internos de outro módulo.
 - Todo o dado operacional tem `branch_id` e usa o trait `BelongsToBranch` (global scope); Policies verificam também a delegação (`BranchAccess`).
 - Permissões/papéis: catálogo em `app/Modules/Identity/Domain/Enums/{Permission,Role}.php` → sincronizar com `RolesAndPermissionsSeeder`. Rotas da aplicação levam `['auth', 'verified', 'mfa']`.
-- Listagens: `App\Modules\Shared\Http\ListQuery` (whitelist de ordenação, pesquisa, paginação) + componentes `resources/js/components/data-table/*`.
+- Listagens: `App\Modules\Shared\Http\ListQuery` (whitelist de ordenação, pesquisa, paginação) + componentes `resources/js/components/data-table/*`. Resources sem invólucro `data` (`JsonResource::withoutWrapping()`); colecções paginadas mantêm `data/links/meta`.
+- Importação (ADR 009): implementar `App\Modules\Shared\Import\Importer` com as mesmas regras do formulário e registar no `ImportRegistry` do ServiceProvider do módulo.
 - Auditoria: modelos com `LogsActivity`; acções sensíveis com `activity('administration')`; registos imutáveis (`AuditEntry`).
 - Dinheiro: inteiros em cêntimos + `currency` (AOA por defeito). Nunca `float`.
 - Datas: UTC na BD, `Africa/Luanda` na apresentação.

@@ -1,8 +1,6 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote');
+// ADR 009: ficheiros de importação eliminados após 30 dias.
+Schedule::command('imports:prune-files')->dailyAt('02:30')->withoutOverlapping();

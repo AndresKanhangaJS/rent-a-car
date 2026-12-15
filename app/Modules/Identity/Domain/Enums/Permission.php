@@ -18,6 +18,19 @@ enum Permission: string
     case AuditView = 'administration.audit.view';
     case HorizonView = 'system.horizon.view';
 
+    case VehiclesView = 'fleet.vehicles.view';
+    case VehiclesCreate = 'fleet.vehicles.create';
+    case VehiclesUpdate = 'fleet.vehicles.update';
+    case VehiclesChangeStatus = 'fleet.vehicles.change-status';
+    case VehiclesImport = 'fleet.vehicles.import';
+    case TransfersView = 'fleet.transfers.view';
+    case TransfersRequest = 'fleet.transfers.request';
+    case TransfersDispatch = 'fleet.transfers.dispatch';
+    case TransfersReceive = 'fleet.transfers.receive';
+    case CategoriesManage = 'fleet.categories.manage';
+    case CatalogManage = 'fleet.catalog.manage';
+    case StatusesManage = 'fleet.statuses.manage';
+
     public function label(): string
     {
         return match ($this) {
@@ -30,6 +43,18 @@ enum Permission: string
             self::RolesView => 'Ver papéis e permissões',
             self::AuditView => 'Consultar auditoria',
             self::HorizonView => 'Monitor de filas (Horizon)',
+            self::VehiclesView => 'Ver viaturas',
+            self::VehiclesCreate => 'Registar viaturas',
+            self::VehiclesUpdate => 'Editar viaturas e registar km',
+            self::VehiclesChangeStatus => 'Alterar estado de viaturas',
+            self::VehiclesImport => 'Importar viaturas',
+            self::TransfersView => 'Ver transferências',
+            self::TransfersRequest => 'Pedir e cancelar transferências',
+            self::TransfersDispatch => 'Expedir transferências',
+            self::TransfersReceive => 'Receber transferências',
+            self::CategoriesManage => 'Gerir categorias',
+            self::CatalogManage => 'Gerir marcas e modelos',
+            self::StatusesManage => 'Gerir estados de viatura',
         };
     }
 
@@ -37,6 +62,7 @@ enum Permission: string
     {
         return match (explode('.', $this->value)[0]) {
             'administration' => 'Administração',
+            'fleet' => 'Frota',
             default => 'Sistema',
         };
     }

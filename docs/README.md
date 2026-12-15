@@ -27,5 +27,6 @@
 | [006](architecture/decisions/006-money-and-currency.md)          | Dinheiro e moeda                              | Aceite |
 | [007](architecture/decisions/007-agt-electronic-invoicing.md)    | Facturação electrónica AGT                    | Aceite |
 | [008](architecture/decisions/008-on-premise-hosting-angola.md)   | Hosting on-premise em Angola                  | Aceite |
+| [009](architecture/decisions/009-data-import.md)                 | Importação de dados (Excel/CSV)               | Aceite |
 
 Novo ADR: copiar o formato de um existente, número sequencial, adicionar à tabela.

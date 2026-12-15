@@ -1,8 +1,10 @@
 <?php
 
 use App\Modules\Audit\AuditServiceProvider;
+use App\Modules\Fleet\FleetServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Organization\OrganizationServiceProvider;
+use App\Modules\Shared\SharedServiceProvider;
 use App\Providers\AppServiceProvider;
 use App\Providers\FortifyServiceProvider;
 use App\Providers\HorizonServiceProvider;
@@ -12,7 +14,9 @@ return [
     FortifyServiceProvider::class,
     HorizonServiceProvider::class,
     // Módulos (ADR 001)
+    SharedServiceProvider::class,
     OrganizationServiceProvider::class,
     IdentityServiceProvider::class,
     AuditServiceProvider::class,
+    FleetServiceProvider::class,
 ];

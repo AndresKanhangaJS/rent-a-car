@@ -38,7 +38,7 @@ tests/Feature/<Module>/ · tests/Unit/<Module>/
 
 Excepção pragmática: `App\Models\User` mantém-se em `app/Models` (âncora do Fortify/Laravel); pertence conceptualmente ao módulo Identity.
 
-Módulos implementados: `Organization`, `Identity`, `Audit`, `Shared` (Fase 0).
+Módulos implementados: `Organization`, `Identity`, `Audit`, `Shared` (Fase 0); `Fleet` (Fase 1).
 
 Regras:
 
@@ -68,16 +68,17 @@ Regras:
 
 ## Estratégias transversais
 
-| Tema            | Estratégia                                                           | Referência      |
-| --------------- | -------------------------------------------------------------------- | --------------- |
-| Multi-delegação | `branch_id` + global scope + Policies                                | ADR 004         |
-| Auth / RBAC     | Fortify + MFA TOTP, spatie/permission com teams                      | ADR 005         |
-| Dinheiro        | Inteiros (cêntimos) + moeda, `brick/money`                           | ADR 006         |
-| Facturação      | Módulo próprio, activação só após certificação AGT                   | ADR 007         |
-| Filas           | Redis + Horizon: PDFs, notificações, AGT, relatórios                 | —               |
-| Cache           | Redis: tarifários, permissões, catálogos; invalidação por Event      | —               |
-| Ficheiros       | Object storage S3-compatível self-hosted (a decidir), URLs assinadas | ADR 008         |
-| Auditoria       | `spatie/laravel-activitylog` + log de eventos de segurança           | —               |
-| Concorrência    | Reservas/disponibilidade em transacção com `SELECT … FOR UPDATE`     | —               |
-| Testes          | Pest (unit/feature), Vitest, Playwright (fluxos críticos)            | `docs/testing/` |
-| Deploy          | Docker Compose em servidores próprios, CI no GitHub Actions          | ADR 008         |
+| Tema            | Estratégia                                                             | Referência      |
+| --------------- | ---------------------------------------------------------------------- | --------------- |
+| Multi-delegação | `branch_id` + global scope + Policies                                  | ADR 004         |
+| Auth / RBAC     | Fortify + MFA TOTP, spatie/permission (sem teams; um papel/utilizador) | ADR 005         |
+| Dinheiro        | Inteiros (cêntimos) + moeda, `brick/money`                             | ADR 006         |
+| Facturação      | Módulo próprio, activação só após certificação AGT                     | ADR 007         |
+| Filas           | Redis + Horizon: PDFs, notificações, AGT, relatórios                   | —               |
+| Cache           | Redis: tarifários, permissões, catálogos; invalidação por Event        | —               |
+| Ficheiros       | Object storage S3-compatível self-hosted (a decidir), URLs assinadas   | ADR 008         |
+| Importação      | Excel/CSV, mecanismo comum em `Shared`, tudo-ou-nada, em fila          | ADR 009         |
+| Auditoria       | `spatie/laravel-activitylog` + log de eventos de segurança             | —               |
+| Concorrência    | Reservas/disponibilidade em transacção com `SELECT … FOR UPDATE`       | —               |
+| Testes          | Pest (unit/feature), Vitest, Playwright (fluxos críticos)              | `docs/testing/` |
+| Deploy          | Docker Compose em servidores próprios, CI no GitHub Actions            | ADR 008         |

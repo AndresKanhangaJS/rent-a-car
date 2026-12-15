@@ -3,6 +3,10 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Modules\Fleet\Domain\Models\Vehicle;
+use App\Modules\Fleet\Domain\Models\VehicleCategory;
+use App\Modules\Fleet\Domain\Models\VehicleMake;
+use App\Modules\Fleet\Domain\Models\VehicleModel;
 use App\Modules\Identity\Domain\Enums\Role;
 use App\Modules\Organization\Domain\Enums\Province;
 use App\Modules\Organization\Domain\Models\Branch;
@@ -45,6 +49,41 @@ class DatabaseSeeder extends Seeder
             $user = User::factory()->create(['email' => $email, 'name' => $name]);
             $user->assignRole($role->value);
             $user->branches()->sync($branches);
+        }
+
+        $this->seedFleet([$hq, $benguela, $lubango]);
+    }
+
+    /** @param  list<Branch>  $branches */
+    private function seedFleet(array $branches): void
+    {
+        $categories = collect([
+            ['ECO', 'Económico', 'ECMR'],
+            ['SUV', 'SUV', 'IFAR'],
+            ['4X4', 'Pick-up 4x4', 'PPMD'],
+            ['MINI', 'Minibus', 'FVMR'],
+        ])->map(fn (array $c) => VehicleCategory::factory()->create(['code' => $c[0], 'name' => $c[1], 'acriss_code' => $c[2]]));
+
+        $catalog = [
+            'Toyota' => ['Hilux', 'Land Cruiser', 'Corolla', 'Hiace'],
+            'Hyundai' => ['i10', 'Tucson'],
+            'Suzuki' => ['Swift', 'Jimny'],
+            'Mitsubishi' => ['L200', 'Pajero'],
+        ];
+        $models = collect();
+        foreach ($catalog as $make => $names) {
+            $m = VehicleMake::factory()->create(['name' => $make]);
+            foreach ($names as $name) {
+                $models->push(VehicleModel::factory()->create(['make_id' => $m->id, 'name' => $name]));
+            }
+        }
+
+        foreach ($branches as $branch) {
+            Vehicle::factory()->count(12)->state(fn () => [
+                'branch_id' => $branch->id,
+                'category_id' => $categories->random()->id,
+                'model_id' => $models->random()->id,
+            ])->create();
         }
     }
 }

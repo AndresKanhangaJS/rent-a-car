@@ -39,3 +39,5 @@ function admin(): User
 {
     return userWithRole(Role::SystemAdministrator);
 }
+
+require_once __DIR__.'/Feature/Fleet/helpers.php';

@@ -1,9 +1,15 @@
 import { Link } from '@inertiajs/react';
 import {
+    ArrowLeftRight,
     Building2,
+    Car,
+    CircleDot,
+    FileUp,
     LayoutGrid,
+    Layers,
     ScrollText,
     ShieldCheck,
+    Tags,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -21,12 +27,57 @@ import {
 import { useCan } from '@/hooks/use-can';
 import { dashboard } from '@/routes';
 import admin from '@/routes/admin';
+import fleet from '@/routes/fleet';
+import imports from '@/routes/imports';
 import type { NavItem } from '@/types';
 
-type GuardedNavItem = NavItem & { permission?: string };
+type GuardedNavItem = NavItem & { permission?: string | string[] };
 
 const mainNavItems: GuardedNavItem[] = [
     { title: 'Painel', href: dashboard(), icon: LayoutGrid },
+];
+
+const fleetNavItems: GuardedNavItem[] = [
+    {
+        title: 'Viaturas',
+        href: fleet.vehicles.index(),
+        icon: Car,
+        permission: 'fleet.vehicles.view',
+    },
+    {
+        title: 'Transferências',
+        href: fleet.transfers.index(),
+        icon: ArrowLeftRight,
+        permission: 'fleet.transfers.view',
+    },
+    {
+        title: 'Categorias',
+        href: fleet.categories.index(),
+        icon: Layers,
+        permission: 'fleet.categories.manage',
+    },
+    {
+        title: 'Marcas e modelos',
+        href: fleet.makes.index(),
+        icon: Tags,
+        permission: 'fleet.catalog.manage',
+    },
+    {
+        title: 'Estados',
+        href: fleet.statuses.index(),
+        icon: CircleDot,
+        permission: 'fleet.statuses.manage',
+    },
+    {
+        title: 'Importações',
+        href: imports.index(),
+        icon: FileUp,
+        permission: [
+            'fleet.vehicles.import',
+            'fleet.categories.manage',
+            'fleet.catalog.manage',
+        ],
+    },
 ];
 
 const adminNavItems: GuardedNavItem[] = [
@@ -59,7 +110,12 @@ const adminNavItems: GuardedNavItem[] = [
 export function AppSidebar() {
     const can = useCan();
     const visible = (items: GuardedNavItem[]) =>
-        items.filter((item) => !item.permission || can(item.permission));
+        items.filter(
+            (item) =>
+                !item.permission ||
+                [item.permission].flat().some((p) => can(p)),
+        );
+    const fleetItems = visible(fleetNavItems);
     const adminItems = visible(adminNavItems);
 
     return (
@@ -78,6 +134,9 @@ export function AppSidebar() {
 
             <SidebarContent>
                 <NavMain label="Operação" items={visible(mainNavItems)} />
+                {fleetItems.length > 0 && (
+                    <NavMain label="Frota" items={fleetItems} />
+                )}
                 {adminItems.length > 0 && (
                     <NavMain label="Administração" items={adminItems} />
                 )}

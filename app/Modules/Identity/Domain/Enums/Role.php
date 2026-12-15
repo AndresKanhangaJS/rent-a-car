@@ -41,18 +41,39 @@ enum Role: string
     }
 
     /**
-     * Permissões da Fase 0 (secção 9 da especificação). Módulos futuros acrescentam as suas.
+     * Permissões por papel (secção 9 de cada especificação: Administração, Frota).
+     * Após alterar: `php artisan db:seed --class=RolesAndPermissionsSeeder`.
      *
      * @return list<Permission>
      */
     public function permissions(): array
     {
+        $fleetHq = [
+            Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,
+            Permission::VehiclesChangeStatus, Permission::VehiclesImport,
+            Permission::TransfersView, Permission::TransfersRequest, Permission::TransfersDispatch, Permission::TransfersReceive,
+            Permission::CategoriesManage, Permission::CatalogManage, Permission::StatusesManage,
+        ];
+
         return match ($this) {
             self::SystemAdministrator => Permission::cases(),
-            self::Management => [Permission::BranchesView],
-            self::Auditor => [Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView],
-            self::BranchManager => [Permission::BranchesView, Permission::UsersView],
-            self::Finance, self::CounterAgent, self::FleetTechnician => [],
+            self::Management => [Permission::BranchesView, ...$fleetHq],
+            self::Finance => [Permission::VehiclesView],
+            self::Auditor => [
+                Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
+                Permission::VehiclesView, Permission::TransfersView,
+            ],
+            self::BranchManager => [
+                Permission::BranchesView, Permission::UsersView,
+                Permission::VehiclesView, Permission::VehiclesChangeStatus,
+                Permission::TransfersView, Permission::TransfersDispatch, Permission::TransfersReceive,
+            ],
+            self::CounterAgent => [Permission::VehiclesView],
+            self::FleetTechnician => [
+                Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,
+                Permission::VehiclesChangeStatus, Permission::VehiclesImport,
+                Permission::TransfersView, Permission::TransfersDispatch, Permission::TransfersReceive,
+            ],
         };
     }
 

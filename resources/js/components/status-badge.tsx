@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 
-type Tone = 'success' | 'warning' | 'neutral' | 'danger';
+export type Tone = 'success' | 'warning' | 'neutral' | 'danger' | 'info';
 
 const tones: Record<Tone, string> = {
     success: 'bg-success/12 text-success ring-success/25',
@@ -8,6 +8,7 @@ const tones: Record<Tone, string> = {
         'bg-warning/15 text-warning-foreground ring-warning/35 dark:text-warning',
     neutral: 'bg-muted text-muted-foreground ring-border',
     danger: 'bg-destructive/10 text-destructive ring-destructive/25',
+    info: 'bg-primary/10 text-primary ring-primary/25',
 };
 
 export function StatusBadge({
