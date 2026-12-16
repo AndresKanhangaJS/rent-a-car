@@ -9,9 +9,11 @@ use App\Modules\Customers\Application\Actions\CustomerDirectory;
 use App\Modules\Customers\Application\Actions\CustomerEligibility;
 use App\Modules\Fleet\Application\Actions\RentalFleet;
 use App\Modules\Fleet\Application\Actions\ReservableFleet;
+use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Organization\Application\BranchAccess;
 use App\Modules\Organization\Domain\Models\Branch;
 use App\Modules\Pricing\Application\Actions\BranchExtras;
+use App\Modules\Pricing\Application\Actions\SettleRental;
 use App\Modules\Rentals\Application\Actions\OpenRental;
 use App\Modules\Rentals\Domain\Enums\AdjustmentKind;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
@@ -51,6 +53,7 @@ class RentalController extends Controller
         private readonly ReservableFleet $catalog,
         private readonly CustomerDirectory $customers,
         private readonly BranchExtras $extras,
+        private readonly SettleRental $settle,
     ) {}
 
     public function index(Request $request, BranchAccess $access): Response
@@ -184,6 +187,7 @@ class RentalController extends Controller
                 'expected_return_local' => self::local($c->expected_return_at),
                 'checked_out_at' => $c->checked_out_at?->toIso8601String(), 'out_km' => $c->out_km, 'out_fuel' => $c->out_fuel,
                 'checked_in_at' => $c->checked_in_at?->toIso8601String(), 'in_km' => $c->in_km, 'in_fuel' => $c->in_fuel,
+                'return_time_reason' => $c->return_time_reason,
                 'km_driven' => $c->in_km !== null ? $c->kmDriven() : null,
                 'currency' => $c->currency, 'quote' => $c->quote, 'prices_include_tax' => (bool) ($c->quote['rate_plan']['prices_include_tax'] ?? true),
                 'deposit_amount' => $c->deposit_amount, 'deposit_method' => $c->deposit_method?->label(), 'deposit_reference' => $c->deposit_reference,
@@ -197,8 +201,8 @@ class RentalController extends Controller
                 'vehicle' => $vehicles[$d->vehicle_id] ?? null,
             ]),
             'checklist' => $c->checklist()->get()->map(fn (RentalChecklistMark $m) => [
-                'item' => $items[$m->item_id] ?? '-', 'stage' => (string) $m->getAttribute('stage'), 'present' => $m->present,
-                'note' => $m->getAttribute('note'), 'amount' => $m->amount,
+                'item_id' => $m->item_id, 'item' => $items[$m->item_id] ?? '-', 'stage' => (string) $m->getAttribute('stage'), 'present' => $m->present,
+                'note' => $m->getAttribute('note'), 'amount' => $m->amount, 'status' => $m->status?->value, 'status_label' => $m->status?->label(),
             ]),
             'extensions' => RentalExtension::query()->where('contract_id', $c->id)->orderBy('id')->get()->map(fn (RentalExtension $e) => [
                 'previous_return_at' => $e->getAttribute('previous_return_at')?->toIso8601String(), 'new_return_at' => $e->getAttribute('new_return_at')?->toIso8601String(),
@@ -273,7 +277,7 @@ class RentalController extends Controller
         $c = $contract;
         $settings = BranchRentalSettings::forBranch($c->return_branch_id);
         $default = $settings->default_return_status_id ?? $this->fleet->statusIdByCode('preparation');
-        $items = RentalChecklistItem::query()->active()->get(['id', 'name']);
+        $items = RentalChecklistItem::query()->active()->get(['id', 'name', 'reference_amount', 'currency']);
         $out = $c->checklist()->where('stage', 'out')->pluck('present', 'item_id');
 
         return Inertia::render('rentals/check-in', [
@@ -287,9 +291,16 @@ class RentalController extends Controller
             'returnBranches' => $access->selectableBranches($user)->map(fn (Branch $b) => ['value' => (string) $b->id, 'label' => $b->name])->values(),
             'statuses' => $this->fleet->returnStatuses(),
             'defaultStatusId' => $default !== null ? (string) $default : '',
-            'checklist' => $items->map(fn (RentalChecklistItem $i) => ['value' => (string) $i->id, 'label' => $i->name, 'out_present' => $out[$i->id] ?? null])->values(),
+            // C27: referência só na moeda do contrato (noutra moeda o item fica por avaliar).
+            'checklist' => $items->map(fn (RentalChecklistItem $i) => [
+                'value' => (string) $i->id, 'label' => $i->name, 'out_present' => $out[$i->id] ?? null,
+                'reference_amount' => $i->currency === $c->currency ? $i->reference_amount : null,
+            ])->values(),
             'damageOptions' => self::damageOptions(),
             'decimals' => $this->extras->decimals(),
+            // C25: recuar a hora de devolução além da tolerância pede aprovação e motivo.
+            'graceMinutes' => $this->settle->graceMinutes($c->branch_id),
+            'canBackdate' => $user->hasPermissionTo(Permission::RentalsApprove->value),
         ]);
     }
 

@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 class SaveRentalCatalog
 {
     /**
-     * @param  array{terms_text: string|null, items: list<array{id: int|null, name: string, is_active: bool}>}  $data
+     * @param  array{terms_text: string|null, items: list<array{id: int|null, name: string, is_active: bool, reference_amount: int|null, currency: string|null}>}  $data
      */
     public function handle(array $data): void
     {
@@ -20,7 +20,10 @@ class SaveRentalCatalog
 
             foreach ($data['items'] as $i => $item) {
                 $model = $item['id'] !== null ? RentalChecklistItem::query()->findOrFail($item['id']) : new RentalChecklistItem;
-                $model->fill(['name' => trim($item['name']), 'is_active' => $item['is_active'], 'sort_order' => $i + 1])->save();
+                $model->fill([
+                    'name' => trim($item['name']), 'is_active' => $item['is_active'], 'sort_order' => $i + 1,
+                    'reference_amount' => $item['reference_amount'], 'currency' => $item['reference_amount'] !== null ? $item['currency'] : null,
+                ])->save();
             }
         }, 3);
     }

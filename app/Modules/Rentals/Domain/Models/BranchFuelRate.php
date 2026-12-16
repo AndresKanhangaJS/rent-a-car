@@ -7,14 +7,15 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
- * Valor por ¼ de depósito em falta, por delegação e categoria (C1), na moeda da configuração da delegação.
+ * Valor por ¼ de depósito em falta, por delegação e categoria (C1), com a sua moeda (C28).
  * Chave composta: substitui-se em bloco (SaveRentalSettings), alterações auditadas nessa Action.
  *
  * @property int $branch_id
  * @property int $category_id
  * @property int $quarter_amount
+ * @property string $currency
  */
-#[Fillable(['branch_id', 'category_id', 'quarter_amount'])]
+#[Fillable(['branch_id', 'category_id', 'quarter_amount', 'currency'])]
 class BranchFuelRate extends Model
 {
     use BelongsToBranch;

@@ -10,6 +10,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
+import { moneyInput } from '@/lib/format';
 import type { DamageOptions } from '@/pages/rentals/types';
 import type { Option } from '@/types';
 
@@ -177,12 +178,17 @@ export function ChecklistEditor({
     onChange,
     withAmount = false,
     currency,
+    decimals = 2,
 }: {
-    items: (Option & { out_present?: boolean | null })[];
+    items: (Option & {
+        out_present?: boolean | null;
+        reference_amount?: number | null;
+    })[];
     value: ChecklistInput;
     onChange: (value: ChecklistInput) => void;
     withAmount?: boolean;
     currency?: string;
+    decimals?: number;
 }) {
     if (items.length === 0) {
         return (
@@ -194,6 +200,13 @@ export function ChecklistEditor({
 
     return (
         <ul className="grid gap-2">
+            {withAmount && (
+                <li className="text-xs text-muted-foreground">
+                    Item em falta: sem valor, cobra-se a referência. Um valor
+                    acima da referência, ou num item sem referência, fica por
+                    avaliar pelo gestor.
+                </li>
+            )}
             {items.map((item) => {
                 const mark = value[item.value] ?? { present: true, note: '' };
                 const set = (patch: Partial<typeof mark>) =>
@@ -223,7 +236,11 @@ export function ChecklistEditor({
                                 inputMode="decimal"
                                 className="w-full sm:w-40"
                                 aria-label={`Valor a cobrar por ${item.label}`}
-                                placeholder={`Valor (${currency ?? ''})`}
+                                placeholder={
+                                    item.reference_amount != null
+                                        ? `Referência ${moneyInput(item.reference_amount, decimals)}`
+                                        : `Valor (${currency ?? ''})`
+                                }
                                 value={mark.amount ?? ''}
                                 onChange={(e) =>
                                     set({ amount: e.target.value })

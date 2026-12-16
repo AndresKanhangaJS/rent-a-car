@@ -15,7 +15,12 @@ return new class extends Migration
             $table->string('name', 100)->unique();
             $table->unsignedSmallInteger('sort_order')->default(0);
             $table->boolean('is_active')->default(true);
+            // C27: valor de referência de um item em falta (opcional), com a sua moeda.
+            $table->unsignedBigInteger('reference_amount')->nullable();
+            $table->char('currency', 3)->nullable();
             $table->datetimes();
+
+            $table->foreign('currency')->references('code')->on('currencies')->restrictOnDelete();
         });
 
         Schema::create('rental_settings', function (Blueprint $table) {
@@ -38,9 +43,11 @@ return new class extends Migration
             $table->foreignId('branch_id')->constrained()->restrictOnDelete();
             $table->foreignId('category_id')->constrained('vehicle_categories')->restrictOnDelete();
             $table->unsignedBigInteger('quarter_amount');
+            $table->char('currency', 3); // C28: a moeda fica com o valor
             $table->datetimes();
 
             $table->primary(['branch_id', 'category_id']);
+            $table->foreign('currency')->references('code')->on('currencies')->restrictOnDelete();
         });
 
         Schema::create('rental_sequences', function (Blueprint $table) {
@@ -79,6 +86,7 @@ return new class extends Migration
             $table->unsignedInteger('previous_legs_km')->default(0); // km de viaturas anteriores (troca, C6)
             $table->dateTime('checked_in_at')->nullable();
             $table->foreignId('checked_in_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->string('return_time_reason', 500)->nullable(); // C25: hora de devolução recuada além da tolerância
             $table->foreignId('actual_return_branch_id')->nullable()->constrained('branches')->restrictOnDelete();
             $table->unsignedInteger('in_km')->nullable();
             $table->unsignedTinyInteger('in_fuel')->nullable();
@@ -193,6 +201,9 @@ return new class extends Migration
             $table->boolean('present');
             $table->string('note', 200)->nullable();
             $table->unsignedBigInteger('amount')->nullable();
+            $table->string('status', 10)->nullable(); // C27: accepted | pending | assessed (só itens em falta cobrados)
+            $table->foreignId('assessed_by')->nullable()->constrained('users')->restrictOnDelete();
+            $table->dateTime('assessed_at')->nullable();
 
             $table->primary(['contract_id', 'item_id', 'stage']);
         });
@@ -227,6 +238,8 @@ return new class extends Migration
             DB::statement("create unique index rental_contracts_open_reservation_uq on rental_contracts ((case when status in ('open','active') then reservation_id end))");
             DB::statement("create unique index rental_contracts_active_vehicle_uq on rental_contracts ((case when status = 'active' then vehicle_id end))");
             DB::statement("alter table rental_checklists add constraint rental_checklists_stage_chk check (stage in ('out','in'))");
+            DB::statement("alter table rental_checklists add constraint rental_checklists_status_chk check (status is null or (status in ('accepted','pending','assessed') and amount is not null))");
+            DB::statement('alter table rental_checklist_items add constraint rental_checklist_items_reference_chk check ((reference_amount is null) = (currency is null))');
             DB::statement('alter table rental_vehicle_swaps add constraint rental_swaps_fuel_chk check (from_fuel <= 4 and to_fuel <= 4 and from_vehicle_id <> to_vehicle_id)');
             DB::statement("alter table rental_adjustments add constraint rental_adjustments_kind_chk check (kind in ('fuel_waiver','early_return','commercial','other'))");
         }

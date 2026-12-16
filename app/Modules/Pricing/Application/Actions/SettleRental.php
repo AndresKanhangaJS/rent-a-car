@@ -37,6 +37,12 @@ class SettleRental
         }
     }
 
+    /** Tolerância de atraso da delegação (Preços P13), também usada no limite da hora de devolução (Contratos C25). */
+    public function graceMinutes(int $branchId): int
+    {
+        return (int) (BranchPricingSettings::query()->withoutGlobalScopes()->whereKey($branchId)->value('grace_minutes') ?? 0);
+    }
+
     /**
      * @param  array<string, mixed>  $quote
      * @param  list<array{type: string, description: string, amount: int, quantity?: int, unit_amount?: int|null}>  $charges
@@ -59,7 +65,7 @@ class SettleRental
         $new = [];
 
         // Atraso.
-        $grace = (int) (BranchPricingSettings::query()->withoutGlobalScopes()->whereKey($branchId)->value('grace_minutes') ?? 0);
+        $grace = $this->graceMinutes($branchId);
         $lateMinutes = max(0, (int) $expectedReturn->diffInMinutes($actualReturn, false));
         $days = 0;
         $hours = 0;

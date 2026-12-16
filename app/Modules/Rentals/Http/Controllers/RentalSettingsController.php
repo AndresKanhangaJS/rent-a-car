@@ -39,7 +39,7 @@ class RentalSettingsController extends Controller
         $settings = BranchRentalSettings::forBranch($branchId);
         $decimals = $extras->decimals();
         $categories = $canBranch ? $catalog->options($branchId)['categories'] : [];
-        $rates = BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $branchId)->pluck('quarter_amount', 'category_id');
+        $rates = BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $branchId)->get(['category_id', 'quarter_amount', 'currency'])->keyBy('category_id');
 
         return Inertia::render('rentals/settings', [
             'branchId' => (string) $branchId,
@@ -48,8 +48,10 @@ class RentalSettingsController extends Controller
                 'default_return_status_id' => $settings->default_return_status_id !== null ? (string) $settings->default_return_status_id : '',
                 'fuel_currency' => $settings->fuel_currency,
                 'fuel_rates' => (object) collect($categories)->mapWithKeys(fn (array $c) => [
-                    $c['value'] => isset($rates[(int) $c['value']]) ? Amount::toInput((int) $rates[(int) $c['value']], $decimals[$settings->fuel_currency] ?? 2) : '',
+                    $c['value'] => isset($rates[(int) $c['value']]) ? Amount::toInput($rates[(int) $c['value']]->quarter_amount, $decimals[$rates[(int) $c['value']]->currency] ?? 2) : '',
                 ])->all(),
+                // C28: moeda em que cada valor foi gravado (a página assinala os que diferem da moeda escolhida).
+                'fuel_rate_currencies' => (object) $rates->mapWithKeys(fn (BranchFuelRate $r) => [(string) $r->category_id => $r->currency])->all(),
             ] : null,
             'categories' => $categories,
             'statuses' => $fleet->returnStatuses(),
@@ -57,7 +59,11 @@ class RentalSettingsController extends Controller
             'catalog' => $canCatalog ? [
                 'terms_text' => RentalSettings::current()->terms_text ?? '',
                 'items' => RentalChecklistItem::query()->orderBy('sort_order')->orderBy('name')->get()
-                    ->map(fn (RentalChecklistItem $i) => ['id' => (string) $i->id, 'name' => $i->name, 'is_active' => $i->is_active])->values(),
+                    ->map(fn (RentalChecklistItem $i) => [
+                        'id' => (string) $i->id, 'name' => $i->name, 'is_active' => $i->is_active,
+                        'reference_amount' => $i->reference_amount !== null ? Amount::toInput($i->reference_amount, $decimals[(string) $i->currency] ?? 2) : '',
+                        'currency' => $i->currency ?? 'AOA',
+                    ])->values(),
             ] : null,
         ]);
     }

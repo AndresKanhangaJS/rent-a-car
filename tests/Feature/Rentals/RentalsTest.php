@@ -150,7 +150,7 @@ test('extra kilometres are charged at the snapshot price', function () {
 test('missing fuel is charged per quarter at the category rate', function () {
     $ctx = rentalSetup();
     BranchRentalSettings::query()->create(['branch_id' => $ctx['branch']->id, 'fuel_currency' => 'AOA']);
-    BranchFuelRate::query()->create(['branch_id' => $ctx['branch']->id, 'category_id' => $ctx['category']->id, 'quarter_amount' => kz(7500)]);
+    BranchFuelRate::query()->create(['branch_id' => $ctx['branch']->id, 'category_id' => $ctx['category']->id, 'quarter_amount' => kz(7500), 'currency' => 'AOA']);
     $contract = activeFromReservation($ctx);
     $this->travel(72)->hours();
     $returned = checkInContract($ctx, $contract, 100, ['in_fuel' => 2]);

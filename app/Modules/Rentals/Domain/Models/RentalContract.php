@@ -45,6 +45,7 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property int $previous_legs_km
  * @property CarbonImmutable|null $checked_in_at
  * @property int|null $checked_in_by
+ * @property string|null $return_time_reason
  * @property int|null $actual_return_branch_id
  * @property int|null $in_km
  * @property int|null $in_fuel
@@ -74,7 +75,7 @@ use Spatie\Activitylog\Support\LogOptions;
 #[Fillable([
     'branch_id', 'number', 'status', 'reservation_id', 'customer_id', 'driver_id', 'return_branch_id', 'reserved_category_id',
     'category_id', 'model_id', 'vehicle_id', 'upgrade_reason', 'extras', 'manual_discount_bp', 'expected_return_at', 'original_return_at',
-    'buffer_minutes', 'checked_out_at', 'checked_out_by', 'out_km', 'out_fuel', 'previous_legs_km', 'checked_in_at', 'checked_in_by',
+    'buffer_minutes', 'checked_out_at', 'checked_out_by', 'out_km', 'out_fuel', 'previous_legs_km', 'checked_in_at', 'checked_in_by', 'return_time_reason',
     'actual_return_branch_id', 'in_km', 'in_fuel', 'currency', 'quote', 'deposit_amount', 'deposit_method', 'deposit_reference',
     'settlement', 'subtotal', 'tax_total', 'total', 'closed_at', 'closed_by', 'cancelled_at', 'cancelled_by', 'cancel_reason',
     'notes', 'created_by',
