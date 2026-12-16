@@ -38,8 +38,13 @@ class ReservationGuard
         $categoryIds = array_values(array_unique($categoryIds));
         sort($categoryIds);
 
-        if (DB::getDriverName() === 'mysql') {
+        if (DB::getDriverName() === 'mysql' && DB::transactionLevel() > 0) {
+            // Só nesta transacção: no fim (commit ou rollback) a sessão volta ao valor global, para não afectar
+            // transacções seguintes na mesma ligação (workers com ligação persistente).
             DB::statement('set session innodb_lock_wait_timeout = '.self::LOCK_WAIT_SECONDS);
+            $restore = fn () => DB::statement('set session innodb_lock_wait_timeout = default');
+            DB::afterCommit($restore);
+            DB::afterRollBack($restore);
         }
 
         foreach ($categoryIds as $categoryId) {
@@ -121,7 +126,7 @@ class ReservationGuard
             ->when($locking, fn ($q) => $q->sharedLock())
             ->get(['id', 'pickup_at', 'blocks_until', 'model_id', 'vehicle_id']);
         // A viatura do contrato excluído continua a contar como capacidade; só a sua ocupação é ignorada.
-        $allContracts = $this->rentals->handle($branchId, $categoryId);
+        $allContracts = $this->rentals->handle($branchId, $categoryId, null, $locking);
         $contracts = array_values(array_filter($allContracts, fn (array $c) => $c['contract_id'] !== $exceptContractId));
 
         $window = [$start->getTimestamp(), $end->getTimestamp()];
@@ -137,7 +142,7 @@ class ReservationGuard
                 ->when($exceptId !== null, fn ($q) => $q->whereKeyNot($exceptId))
                 ->when($locking, fn ($q) => $q->sharedLock())->exists();
             // Alugada: livre só fora do período do contrato em curso.
-            $contract = $this->rentals->forVehicle($vehicleId, $exceptContractId);
+            $contract = $this->rentals->forVehicle($vehicleId, $exceptContractId, $locking);
             $usable = $vehicle['available'] || ($vehicle['rented'] && ($contract !== null || $exceptContractId !== null));
             $busy = $contract !== null && $contract['start'] < $window[1] && $contract['end'] > $window[0];
             if (! $usable || $taken || $busy) {

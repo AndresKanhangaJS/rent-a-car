@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 use Spatie\Activitylog\Models\Concerns\LogsActivity;
 use Spatie\Activitylog\Support\LogOptions;
 
@@ -85,6 +86,15 @@ class RentalContract extends Model
     protected static function booted(): void
     {
         static::addGlobalScope(new RentalBranchScope);
+
+        // RN-15: nunca é eliminado; fechado ou cancelado já não muda (defesa além das Actions).
+        static::updating(function (RentalContract $c) {
+            $original = $c->getOriginal('status');
+            if (in_array($original, [ContractStatus::Closed, ContractStatus::Cancelled], true)) {
+                throw new LogicException('Um contrato fechado ou cancelado não pode ser alterado.');
+            }
+        });
+        static::deleting(fn () => throw new LogicException('Os contratos nunca são eliminados.'));
     }
 
     protected function casts(): array

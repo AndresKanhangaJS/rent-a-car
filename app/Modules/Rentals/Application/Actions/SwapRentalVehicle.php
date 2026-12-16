@@ -4,13 +4,13 @@ namespace App\Modules\Rentals\Application\Actions;
 
 use App\Models\User;
 use App\Modules\Fleet\Application\Actions\RentalFleet;
+use App\Modules\Rentals\Application\RentalLocking;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
 use App\Modules\Rentals\Domain\Models\RentalContract;
 use App\Modules\Rentals\Domain\Models\RentalVehicleSwap;
 use App\Modules\Reservations\Application\Actions\RentalCapacity;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * RF-06 / C6: troca a viatura de um contrato em curso (avaria, sinistro). A anterior volta com km e estado escolhido;
@@ -21,6 +21,7 @@ class SwapRentalVehicle
     public function __construct(
         private readonly RentalFleet $fleet,
         private readonly RentalCapacity $capacity,
+        private readonly RentalLocking $locking,
     ) {}
 
     /**
@@ -33,10 +34,17 @@ class SwapRentalVehicle
             RentalRules::fail('vehicle_id', 'Escolha outra viatura disponível na delegação do contrato.');
         }
 
-        return DB::transaction(function () use ($contract, $data, $by, $new) {
-            $this->capacity->lock($contract->branch_id, [$contract->category_id, $new['category_id']]);
+        $categories = fn () => [(int) RentalContract::query()->withoutGlobalScopes()->whereKey($contract->id)->value('category_id'), $new['category_id']];
+
+        return $this->locking->run($contract->branch_id, $categories, function (array $locked) use ($contract, $data, $by, $new) {
             $c = RentalContract::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($contract->id);
+            if ($c->category_id !== $locked[0]) {
+                return null; // trocada entretanto por outro pedido
+            }
             RentalRules::assertStatus($c, ContractStatus::Active);
+            if ($c->vehicle_id === $new['id']) {
+                RentalRules::fail('vehicle_id', 'Escolha outra viatura disponível na delegação do contrato.');
+            }
 
             $this->capacity->handle(
                 ['branch_id' => $c->branch_id, 'category_id' => $new['category_id'], 'vehicle_id' => $new['id']],
@@ -64,6 +72,6 @@ class SwapRentalVehicle
                 ->withProperties(['from' => $oldId, 'to' => $new['id'], 'reason' => $data['reason']])->log("Viatura trocada por {$new['plate']}");
 
             return $c;
-        }, 3);
+        }, 'vehicle_id');
     }
 }
