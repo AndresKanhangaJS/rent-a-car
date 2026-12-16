@@ -1,7 +1,7 @@
 # Contratos - Abertura, Check-out, Check-in, Fecho, Prolongamentos e Longa Duração
 
 - **Estado:** Aprovada
-- **Versão / data:** 1.0, 2026-12-15 (aprovada pelo product owner, incluindo todas as propostas C1 a C16)
+- **Versão / data:** 1.1, 2026-12-16 (1.0 aprovada pelo product owner, incluindo todas as propostas C1 a C16; 1.1 regista os detalhes de implementação C17 a C24)
 - **Módulos:** `Rentals` (novo). Depende de `Organization` (delegações), `Fleet` (viatura, estado «Alugada», km, combustível, por Actions públicas), `Customers` (cliente, condutores, elegibilidade), `Pricing` (`QuotePrice`, tolerância de atraso), `Reservations` (`ReservationForRental`, `MarkReservationConverted`, disponibilidade), `Identity`, `Audit`. Será usado por `Payments` (caução, valores em dívida), `Billing` (factura do contrato), `Maintenance` e `Reporting`.
 - **Dúvidas em aberto:** todas as propostas aprovadas pelo product owner em 2026-12-15; o texto das condições gerais (C13) ainda tem de ser fornecido
     - ✅ C1 - **Combustível em falta na devolução:** como se cobra? Proposta: a viatura deve voltar com o nível da saída; cada ¼ de depósito em falta cobra-se a um valor fixo por ¼, configurável por delegação e categoria (inclui o serviço de abastecimento). Sem crédito por combustível a mais.
@@ -20,6 +20,14 @@
     - ✅ C14 - **Numeração:** proposta: `CÓDIGO-DELEGAÇÃO-ANO-000001`, sequencial por delegação e ano, como nas reservas. (não bloqueante)
     - ✅ C15 - **Contratos em atraso:** proposta: lista e indicador de contratos cuja devolução prevista já passou, sem notificação automática ao cliente nesta fase. (não bloqueante)
     - ✅ C16 - **Pré-pagamento e valores já pagos:** sem Payments, o fecho apura o **total do contrato** e não o saldo a pagar. O saldo (total menos pagamentos e caução) fica para Payments. (não bloqueante)
+    - ✅ C17 - **Numeração (implementação de C14):** `CÓDIGO-CT-ANO-000001`, com o prefixo `CT` para não se confundir com o número da reserva da mesma delegação.
+    - ✅ C18 - **Dados guardados:** valores de combustível por ¼ numa tabela por delegação e categoria (`branch_rental_fuel_rates`); o apuramento fica guardado no contrato como fotografia (linhas e totais), em vez de colunas por tipo de encargo. Uma reserva pode ter mais do que um contrato (por exemplo, um cancelado antes da entrega e outro depois), mas só um aberto ou em curso.
+    - ✅ C19 - **Campos acrescentados:** categoria reservada (para o upgrade, C7), delegação real de devolução, e km das viaturas anteriores (troca de viatura, C6), para os km percorridos somarem todas as viaturas do contrato.
+    - ✅ C20 - **Permissões:** `rentals.contracts.{view,create,check-out,extend,swap,check-in,close,approve,cancel}`, `rentals.settings.manage` (delegação) e `rentals.catalog.manage` (condições gerais e lista de verificação, sede). A avaliação de danos e os ajustes acima do limite pedem `rentals.contracts.approve` (Gestor de Delegação e Direcção). A troca de viatura é do Gestor.
+    - ✅ C21 - **Prolongamento mais barato (C4):** se o novo cálculo for mais baixo, só quem aprova pode prolongar e o contrato mantém o preço anterior.
+    - ✅ C22 - **Limite dos ajustes (C9):** as reduções acumuladas no contrato não podem passar a percentagem do papel (tabela de limites de Reservas) sobre o total antes de ajustes; quem aprova não tem limite.
+    - ✅ C23 - **Capacidade:** a viatura de um contrato em curso conta como capacidade da categoria e o contrato ocupa-a até à devolução prevista mais a folga da delegação; se estiver atrasado ou terminar noutra delegação, ocupa-a sem fim até ao check-in.
+    - ✅ C24 - **Fora desta versão:** a sugestão automática de «Sinistrada» com danos graves (C12) e a notificação de contratos atrasados (C15) não foram implementadas; o funcionário escolhe o estado no check-in.
 
 ## 1. Objectivo
 
@@ -65,24 +73,24 @@ Registar o aluguer efectivo de uma viatura, desde a entrega ao cliente até à d
 
 ## 5. Regras de negócio
 
-| ID    | Regra                                                                                                                                                                                                                         | Fonte                         |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| RN-01 | O contrato pertence à delegação de levantamento (`branch_id`); o cliente tem de ser dessa delegação.                                                                                                                          | Clientes D1, ADR 004          |
-| RN-02 | Cliente e condutor principal elegíveis no check-out; condutores adicionais também elegíveis.                                                                                                                                  | Clientes RN-04, RN-06, D5     |
-| RN-03 | Só se abre contrato de uma reserva **confirmada**, da mesma delegação, antes de esta ser marcada como não comparência. Cada reserva dá no máximo um contrato.                                                                 | Reservas R4, RF-16            |
-| RN-04 | A viatura do check-out está «Disponível», na delegação, sem transferência em curso, e é da categoria (e modelo) reservada, salvo upgrade com motivo (C7). Não pode ter outra reserva atribuída que se sobreponha ao contrato. | Frota RN-08, Reservas RN-06   |
-| RN-05 | Walk-in: só se aceita se a ocupação da categoria no período (reservas activas e contratos) mais um não exceder a frota disponível, como numa reserva.                                                                         | Reservas R2                   |
-| RN-06 | Preço base: com reserva, a fotografia da reserva; walk-in, `QuotePrice` no momento do check-out, fotografado no contrato.                                                                                                     | Reservas RN-10, Preços RN-11  |
-| RN-07 | km de saída ≥ último registo da viatura; km de chegada ≥ km de saída; combustível no enum da Frota (0, ¼, ½, ¾, cheio).                                                                                                       | Frota RN-05, D12              |
-| RN-08 | Km em excesso = max(0, km percorridos − km incluídos × dias cobrados) × preço por km da fotografia; quilometragem ilimitada não cobra.                                                                                        | Preços RN-07                  |
-| RN-09 | Combustível em falta: (nível da saída − nível da chegada) em quartos × valor por ¼ da delegação e categoria.                                                                                                                  | C1                 |
-| RN-10 | Atraso: período real recalculado segundo Preços P13 (tolerância, horas extra, dias extra) com os preços fotografados; antecipação cobra o período contratado.                                                                 | C2, Preços P13     |
-| RN-11 | Danos novos: valor manual por dano; um dano «por avaliar» impede o fecho.                                                                                                                                                     | C3                 |
-| RN-12 | Ajustes manuais com motivo, limitados pela tabela de limites de desconto por papel.                                                                                                                                           | C9, Reservas RN-14 |
-| RN-13 | Check-out: viatura «Alugada», km na Frota (origem `rental`), reserva convertida. Check-in: km na Frota, viatura passa para a delegação de devolução (se diferente) e para o estado escolhido.                                 | Frota RN-08, Reservas R5      |
-| RN-14 | Prolongamento: só em contratos em curso, antes ou depois da devolução prevista, sujeito à disponibilidade da viatura no novo período; preço segundo C4.                                                                       | C4                 |
-| RN-15 | Contratos não se eliminam. Fechados e cancelados são finais e imutáveis (excepto notas internas).                                                                                                                             | Padrão do projecto            |
-| RN-16 | Moeda do contrato = moeda da fotografia de preço; todos os valores adicionais na mesma moeda.                                                                                                                                 | Preços P15, ADR 006           |
+| ID    | Regra                                                                                                                                                                                                                         | Fonte                        |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| RN-01 | O contrato pertence à delegação de levantamento (`branch_id`); o cliente tem de ser dessa delegação.                                                                                                                          | Clientes D1, ADR 004         |
+| RN-02 | Cliente e condutor principal elegíveis no check-out; condutores adicionais também elegíveis.                                                                                                                                  | Clientes RN-04, RN-06, D5    |
+| RN-03 | Só se abre contrato de uma reserva **confirmada**, da mesma delegação, antes de esta ser marcada como não comparência. Cada reserva dá no máximo um contrato.                                                                 | Reservas R4, RF-16           |
+| RN-04 | A viatura do check-out está «Disponível», na delegação, sem transferência em curso, e é da categoria (e modelo) reservada, salvo upgrade com motivo (C7). Não pode ter outra reserva atribuída que se sobreponha ao contrato. | Frota RN-08, Reservas RN-06  |
+| RN-05 | Walk-in: só se aceita se a ocupação da categoria no período (reservas activas e contratos) mais um não exceder a frota disponível, como numa reserva.                                                                         | Reservas R2                  |
+| RN-06 | Preço base: com reserva, a fotografia da reserva; walk-in, `QuotePrice` no momento do check-out, fotografado no contrato.                                                                                                     | Reservas RN-10, Preços RN-11 |
+| RN-07 | km de saída ≥ último registo da viatura; km de chegada ≥ km de saída; combustível no enum da Frota (0, ¼, ½, ¾, cheio).                                                                                                       | Frota RN-05, D12             |
+| RN-08 | Km em excesso = max(0, km percorridos − km incluídos × dias cobrados) × preço por km da fotografia; quilometragem ilimitada não cobra.                                                                                        | Preços RN-07                 |
+| RN-09 | Combustível em falta: (nível da saída − nível da chegada) em quartos × valor por ¼ da delegação e categoria.                                                                                                                  | C1                           |
+| RN-10 | Atraso: período real recalculado segundo Preços P13 (tolerância, horas extra, dias extra) com os preços fotografados; antecipação cobra o período contratado.                                                                 | C2, Preços P13               |
+| RN-11 | Danos novos: valor manual por dano; um dano «por avaliar» impede o fecho.                                                                                                                                                     | C3                           |
+| RN-12 | Ajustes manuais com motivo, limitados pela tabela de limites de desconto por papel.                                                                                                                                           | C9, Reservas RN-14           |
+| RN-13 | Check-out: viatura «Alugada», km na Frota (origem `rental`), reserva convertida. Check-in: km na Frota, viatura passa para a delegação de devolução (se diferente) e para o estado escolhido.                                 | Frota RN-08, Reservas R5     |
+| RN-14 | Prolongamento: só em contratos em curso, antes ou depois da devolução prevista, sujeito à disponibilidade da viatura no novo período; preço segundo C4.                                                                       | C4                           |
+| RN-15 | Contratos não se eliminam. Fechados e cancelados são finais e imutáveis (excepto notas internas).                                                                                                                             | Padrão do projecto           |
+| RN-16 | Moeda do contrato = moeda da fotografia de preço; todos os valores adicionais na mesma moeda.                                                                                                                                 | Preços P15, ADR 006          |
 
 ## 6. Fluxos operacionais
 
@@ -136,7 +144,7 @@ CHECKs: km de chegada ≥ saída; coerência estado e campos (em curso com check
 
 ## 9. Permissões
 
-| Permissão                 | Papéis (C8)                                                     | Âmbito                                                                        |
+| Permissão                 | Papéis (C8)                                                              | Âmbito                                                                        |
 | ------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
 | `rentals.view`            | Admin, Direcção, Financeiro, Auditor, Central, Gestor, Balcão            | Global (Admin, Direcção, Financeiro, Auditor, Central); delegação (restantes) |
 | `rentals.create`          | Admin, Direcção, Gestor, Balcão                                          | Delegação de levantamento                                                     |
@@ -179,21 +187,21 @@ CHECKs: km de chegada ≥ saída; coerência estado e campos (em curso com check
 
 ## 12. Critérios de aceitação
 
-- [ ] CA-01 - Dada uma reserva confirmada, quando o balcão abre o contrato e faz check-out, então o contrato fica «em curso», a viatura «Alugada», o km registado na Frota e a reserva «convertida».
-- [ ] CA-02 - Dada uma reserva pendente, cancelada ou já convertida, quando se tenta abrir contrato, então é recusado.
-- [ ] CA-03 - Dado um condutor com carta expirada ou um cliente bloqueado, quando se faz check-out, então é recusado com o motivo.
-- [ ] CA-04 - Dada uma viatura com outra reserva atribuída no período, quando é escolhida no check-out, então é recusada.
-- [ ] CA-05 - Dado um walk-in numa categoria sem capacidade no período, quando se faz check-out, então é recusado.
-- [ ] CA-06 - Dados dois check-outs simultâneos da mesma viatura, então só um passa.
-- [ ] CA-07 - Dado km 200/dia, 3 dias e 800 km percorridos, quando se faz check-in, então cobram-se 200 km ao preço fotografado.
-- [ ] CA-08 - Dada saída com depósito cheio e chegada com ½, então cobram-se 2 × valor por ¼ da categoria.
-- [ ] CA-09 - Dada tolerância de 59 min, quando a devolução é 50 min depois do previsto, então não há atraso; 3 h depois, cobram-se 3 horas extra.
-- [ ] CA-10 - Dado um dano novo «por avaliar», quando se tenta fechar, então é recusado; avaliado, o contrato fecha com o valor do dano no total.
-- [ ] CA-11 - Dada devolução noutra delegação, quando se faz check-in, então a viatura passa para essa delegação e para o estado escolhido.
-- [ ] CA-12 - Dado um prolongamento sem conflito, então a devolução prevista e o preço mudam e fica histórico; com conflito, é recusado.
-- [ ] CA-13 - Dado um Agente de Balcão da delegação A, quando abre um contrato da delegação B que não termina em A, então recebe 404.
-- [ ] CA-14 - Dado um contrato fechado, quando se tenta alterar, então é recusado.
-- [ ] CA-15 - Dada uma viatura em contrato atrasado, então as reservas tratam-na como ocupada até ao check-in.
+- [x] CA-01 - Dada uma reserva confirmada, quando o balcão abre o contrato e faz check-out, então o contrato fica «em curso», a viatura «Alugada», o km registado na Frota e a reserva «convertida».
+- [x] CA-02 - Dada uma reserva pendente, cancelada ou já convertida, quando se tenta abrir contrato, então é recusado.
+- [x] CA-03 - Dado um condutor com carta expirada ou um cliente bloqueado, quando se faz check-out, então é recusado com o motivo.
+- [x] CA-04 - Dada uma viatura com outra reserva atribuída no período, quando é escolhida no check-out, então é recusada.
+- [x] CA-05 - Dado um walk-in numa categoria sem capacidade no período, quando se faz check-out, então é recusado.
+- [x] CA-06 - Dados dois check-outs simultâneos da mesma viatura, então só um passa.
+- [x] CA-07 - Dado km 200/dia, 3 dias e 800 km percorridos, quando se faz check-in, então cobram-se 200 km ao preço fotografado.
+- [x] CA-08 - Dada saída com depósito cheio e chegada com ½, então cobram-se 2 × valor por ¼ da categoria.
+- [x] CA-09 - Dada tolerância de 59 min, quando a devolução é 50 min depois do previsto, então não há atraso; 3 h depois, cobram-se 3 horas extra.
+- [x] CA-10 - Dado um dano novo «por avaliar», quando se tenta fechar, então é recusado; avaliado, o contrato fecha com o valor do dano no total.
+- [x] CA-11 - Dada devolução noutra delegação, quando se faz check-in, então a viatura passa para essa delegação e para o estado escolhido.
+- [x] CA-12 - Dado um prolongamento sem conflito, então a devolução prevista e o preço mudam e fica histórico; com conflito, é recusado.
+- [x] CA-13 - Dado um Agente de Balcão da delegação A, quando abre um contrato da delegação B que não termina em A, então recebe 404.
+- [x] CA-14 - Dado um contrato fechado, quando se tenta alterar, então é recusado.
+- [x] CA-15 - Dada uma viatura em contrato atrasado, então as reservas tratam-na como ocupada até ao check-in.
 
 ## 13. Casos de teste
 

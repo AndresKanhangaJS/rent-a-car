@@ -160,8 +160,11 @@ class QuotePrice
             'mileage' => [
                 'unlimited' => $unlimited,
                 'included_km' => $unlimited ? null : (int) $kmPerDay * $chargeableDays,
+                'km_per_day' => $unlimited ? null : (int) $kmPerDay,
                 'extra_km_amount' => $unlimited ? 0 : $item->extra_km_amount,
             ],
+            // Contratos (spec Contratos C2): valores do atraso na data de devolução, na convenção do tarifário.
+            'late_rates' => $this->lateRates($item, $seasonItems, $seasons, $return->toDateString(), $totalHours) + ['tax_code' => $plan->tax_code],
             'calculated_at' => now()->toIso8601String(),
         ];
     }
@@ -289,6 +292,29 @@ class QuotePrice
 
         // Equivalente diário (semana ÷ 7, mês ÷ 30) — P12.
         return [Amount::mulDiv($band->amount, 10_000 + $adjust, $band->unit->days() * 10_000), $label, $band, $adjust];
+    }
+
+    /**
+     * Valor de um dia e de uma hora de atraso (P13): dia ao equivalente diário do escalão (no mínimo o de 24 h),
+     * hora ao preço horário, se existir.
+     *
+     * @param  Collection<int, RatePlanItem>  $seasonItems
+     * @param  Collection<int, Season>  $seasons
+     * @return array{daily: int, hourly: int|null}
+     */
+    private function lateRates(RatePlanItem $item, Collection $seasonItems, Collection $seasons, string $date, int $totalHours): array
+    {
+        $hourly = $this->hourlyRate($item, $seasonItems, $seasons, $date);
+        try {
+            [$daily, , $band] = $this->rate($item, $seasonItems, $seasons, $date, max(24, $totalHours), null);
+            if ($band->unit === RateUnit::Hour) {
+                $daily = Amount::mul($daily, 24);
+            }
+        } catch (ValidationException) {
+            $daily = Amount::mul((int) $hourly, 24); // tarifário só horário, sem escalão de 24 h
+        }
+
+        return ['daily' => $daily, 'hourly' => $hourly];
     }
 
     /**

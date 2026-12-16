@@ -15,7 +15,8 @@ use Illuminate\Database\Eloquent\Builder;
  * API pública da Frota para o módulo Reservations (spec Reservas RN-02, RN-04, RN-06), sem expor modelos internos.
  *
  * Frota disponível = viaturas da delegação em estado «Disponível». «Abatida» e «Em transferência» ficam de fora;
- * «Alugada» e os estados de indisponibilidade contam como ocupados sem data de fim (R16).
+ * os estados de indisponibilidade contam como ocupados sem data de fim (R16). As viaturas «Alugada» entram pela
+ * ocupação dos contratos (Rentals: `RentalOccupancy`), com a data prevista de devolução.
  */
 class ReservableFleet
 {
@@ -55,7 +56,9 @@ class ReservableFleet
      * Viatura da delegação. Disponível = estado «Disponível» e sem transferência pedida ou em curso (R18).
      * Com `$forUpdate`, bloqueia a linha da viatura até ao fim da transacção de quem chama (atribuição em Reservas).
      *
-     * @return array{id: int, branch_id: int, category_id: int, model_id: int, plate: string, available: bool}|null
+     * `rented`: «Alugada» (a disponibilidade depende do contrato, em Rentals).
+     *
+     * @return array{id: int, branch_id: int, category_id: int, model_id: int, plate: string, available: bool, rented: bool}|null
      */
     public function vehicle(int $vehicleId, int $branchId, bool $forUpdate = false): ?array
     {
@@ -72,6 +75,7 @@ class ReservableFleet
         return [
             'id' => $v->id, 'branch_id' => $v->branch_id, 'category_id' => $v->category_id, 'model_id' => $v->model_id,
             'plate' => $v->plate, 'available' => $v->status_id === $this->availableStatusId() && ! $inTransfer,
+            'rented' => $v->status_id === VehicleStatus::system(SystemStatus::Rented)->id,
         ];
     }
 
@@ -104,14 +108,15 @@ class ReservableFleet
         usort($models, fn (array $a, array $b) => strcmp($a['label'], $b['label']));
 
         $available = $this->availableStatusId();
+        $rented = VehicleStatus::system(SystemStatus::Rented)->id;
 
         return [
             'categories' => array_values(VehicleCategory::query()->active()->orderBy('name')->get(['id', 'code', 'name'])
                 ->map(fn (VehicleCategory $c) => ['value' => (string) $c->id, 'label' => "{$c->code} - {$c->name}"])->all()),
             'models' => $models,
-            'vehicles' => array_values($vehicles->filter(fn (Vehicle $v) => $v->status_id === $available)
+            'vehicles' => array_values($vehicles->filter(fn (Vehicle $v) => in_array($v->status_id, [$available, $rented], true))
                 ->map(fn (Vehicle $v) => [
-                    'value' => (string) $v->id, 'label' => "{$v->plate} ({$v->model->make->name} {$v->model->name})",
+                    'value' => (string) $v->id, 'label' => "{$v->plate} ({$v->model->make->name} {$v->model->name})".($v->status_id === $rented ? ' - alugada' : ''),
                     'category_id' => (string) $v->category_id, 'model_id' => (string) $v->model_id,
                 ])->all()),
         ];

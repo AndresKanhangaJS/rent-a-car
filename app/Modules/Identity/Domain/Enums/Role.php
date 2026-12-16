@@ -75,19 +75,28 @@ enum Role: string
             Permission::ReservationsView, Permission::ReservationsCreate, Permission::ReservationsUpdate, Permission::ReservationsCancel,
         ];
 
+        // Spec Contratos §9 (C8).
+        $rentalsDesk = [
+            Permission::RentalsView, Permission::RentalsCreate, Permission::RentalsCheckOut, Permission::RentalsExtend,
+            Permission::RentalsCheckIn, Permission::RentalsClose, Permission::RentalsCancel,
+        ];
+        $rentalsManager = [...$rentalsDesk, Permission::RentalsSwap, Permission::RentalsApprove, Permission::RentalsSettingsManage];
+
         return match ($this) {
             self::SystemAdministrator => Permission::cases(),
             self::Management => [
                 Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq, ...$reservationsDesk,
                 Permission::ReservationsSettingsManage, Permission::ReservationsDiscountLimitsManage,
+                ...$rentalsManager, Permission::RentalsCatalogManage,
             ],
-            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView, Permission::ReservationsView],
+            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView, Permission::ReservationsView, Permission::RentalsView],
             self::Auditor => [
                 Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
                 Permission::VehiclesView, Permission::TransfersView,
                 Permission::CustomersView,
                 Permission::PricingView,
                 Permission::ReservationsView,
+                Permission::RentalsView,
             ],
             self::BranchManager => [
                 Permission::BranchesView, Permission::UsersView,
@@ -97,12 +106,14 @@ enum Role: string
                 Permission::CustomersBlock,
                 Permission::PricingView, Permission::PricingManage, Permission::PricingAgreementsManage, Permission::PricingImport,
                 ...$reservationsDesk, Permission::ReservationsSettingsManage,
+                ...$rentalsManager,
             ],
             self::CounterAgent => [
                 Permission::VehiclesView,
                 Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
                 Permission::PricingView,
                 ...$reservationsDesk,
+                ...$rentalsDesk,
             ],
             self::FleetTechnician => [
                 Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,
@@ -114,6 +125,7 @@ enum Role: string
                 Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate,
                 Permission::PricingView,
                 ...$reservationsDesk,
+                Permission::RentalsView,
             ],
         };
     }

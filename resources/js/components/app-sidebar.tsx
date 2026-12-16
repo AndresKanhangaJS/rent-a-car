@@ -15,6 +15,7 @@ import {
     Percent,
     Receipt,
     OctagonX,
+    FileText,
     FileUp,
     LayoutGrid,
     Layers,
@@ -41,6 +42,7 @@ import { dashboard } from '@/routes';
 import admin from '@/routes/admin';
 import customers from '@/routes/customers';
 import pricing from '@/routes/pricing';
+import rentals from '@/routes/rentals';
 import reservations from '@/routes/reservations';
 import fleet from '@/routes/fleet';
 import imports from '@/routes/imports';
@@ -73,6 +75,21 @@ const reservationNavItems: GuardedNavItem[] = [
             'reservations.settings.manage',
             'reservations.discount-limits.manage',
         ],
+    },
+];
+
+const rentalNavItems: GuardedNavItem[] = [
+    {
+        title: 'Contratos',
+        href: rentals.index(),
+        icon: FileText,
+        permission: 'rentals.contracts.view',
+    },
+    {
+        title: 'Configuração',
+        href: rentals.settings.edit(),
+        icon: Settings2,
+        permission: ['rentals.settings.manage', 'rentals.catalog.manage'],
     },
 ];
 
@@ -217,6 +234,7 @@ export function AppSidebar() {
                 [item.permission].flat().some((p) => can(p)),
         );
     const reservationItems = visible(reservationNavItems);
+    const rentalItems = visible(rentalNavItems);
     const customerItems = visible(customerNavItems);
     const pricingItems = visible(pricingNavItems);
     const fleetItems = visible(fleetNavItems);
@@ -240,6 +258,9 @@ export function AppSidebar() {
                 <NavMain label="Operação" items={visible(mainNavItems)} />
                 {reservationItems.length > 0 && (
                     <NavMain label="Reservas" items={reservationItems} />
+                )}
+                {rentalItems.length > 0 && (
+                    <NavMain label="Contratos" items={rentalItems} />
                 )}
                 {customerItems.length > 0 && (
                     <NavMain label="Clientes" items={customerItems} />

@@ -1,6 +1,7 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Ban, CalendarCheck, Car, Pencil, UserX } from 'lucide-react';
+import { Ban, CalendarCheck, Car, FileText, Pencil, UserX } from 'lucide-react';
 import { useState } from 'react';
+import RentalController from '@/actions/App/Modules/Rentals/Http/Controllers/RentalController';
 import ReservationActionController from '@/actions/App/Modules/Reservations/Http/Controllers/ReservationActionController';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/form-field';
@@ -100,6 +101,7 @@ export default function ReservationShow({
         confirm: boolean;
         cancel: boolean;
         no_show: boolean;
+        open_rental: boolean;
     };
 }) {
     const [processing, setProcessing] = useState(false);
@@ -142,6 +144,22 @@ export default function ReservationShow({
                     description={`${r.branch}, criada por ${r.created_by} em ${formatDateTime(r.created_at)}`}
                     actions={
                         <div className="flex flex-wrap gap-2">
+                            {can.open_rental && (
+                                <Button
+                                    disabled={processing}
+                                    onClick={() =>
+                                        router.post(
+                                            RentalController.fromReservation(
+                                                r.id,
+                                            ).url,
+                                            {},
+                                            options(),
+                                        )
+                                    }
+                                >
+                                    <FileText /> Abrir contrato
+                                </Button>
+                            )}
                             {can.confirm && (
                                 <Button onClick={() => setConfirmOpen(true)}>
                                     <CalendarCheck /> Confirmar

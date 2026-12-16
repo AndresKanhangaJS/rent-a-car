@@ -20,8 +20,16 @@ class ReservationForRental
             'customer_id' => $r->customer_id, 'driver_id' => $r->driver_id,
             'category_id' => $r->category_id, 'model_id' => $r->model_id, 'vehicle_id' => $r->vehicle_id,
             'pickup_at' => $r->pickup_at->toIso8601String(), 'return_at' => $r->return_at->toIso8601String(),
-            'extras' => $r->extras, 'currency' => $r->currency, 'total' => $r->total, 'deposit_amount' => $r->deposit_amount,
+            'extras' => $r->extras, 'manual_discount_bp' => $r->manual_discount_bp, 'currency' => $r->currency, 'total' => $r->total, 'deposit_amount' => $r->deposit_amount,
             'quote' => $r->quote, 'requires_prepayment' => $r->requires_prepayment,
         ];
+    }
+
+    /** Delegação de uma reserva visível ao utilizador autenticado (BranchScope), ou null. */
+    public function visibleBranch(int $reservationId): ?int
+    {
+        $branchId = Reservation::query()->whereKey($reservationId)->value('branch_id');
+
+        return $branchId === null ? null : (int) $branchId;
     }
 }

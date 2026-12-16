@@ -8,6 +8,7 @@ use App\Modules\Audit\Domain\Models\AuditEntry;
 use App\Modules\Customers\Application\Actions\CustomerDirectory;
 use App\Modules\Customers\Application\Actions\CustomerEligibility;
 use App\Modules\Fleet\Application\Actions\ReservableFleet;
+use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Organization\Application\BranchAccess;
 use App\Modules\Organization\Domain\Models\Branch;
 use App\Modules\Pricing\Application\Actions\BranchExtras;
@@ -175,6 +176,9 @@ class ReservationController extends Controller
                 'confirm' => $open && $r->status === ReservationStatus::Pending && $user->can('update', $r),
                 'cancel' => $open && $user->can('cancel', $r),
                 'no_show' => $r->status === ReservationStatus::Confirmed && $user->can('cancel', $r),
+                // Contratos (RF-01): permissão e delegação; a Action de Rentals valida o resto.
+                'open_rental' => $r->status === ReservationStatus::Confirmed && $user->hasPermissionTo(Permission::RentalsCreate->value)
+                    && app(BranchAccess::class)->canAccess($user, $r->branch_id),
             ],
         ]);
     }

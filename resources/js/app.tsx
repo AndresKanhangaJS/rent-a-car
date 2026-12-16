@@ -14,6 +14,8 @@ void createInertiaApp({
         switch (true) {
             case name.startsWith('auth/'):
                 return AuthLayout;
+            case name.endsWith('/print'):
+                return undefined;
             case name.startsWith('settings/'):
                 return [AppLayout, SettingsLayout];
             default:

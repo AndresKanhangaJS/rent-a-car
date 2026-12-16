@@ -3,6 +3,7 @@
 namespace App\Modules\Reservations\Application;
 
 use App\Modules\Fleet\Application\Actions\ReservableFleet;
+use App\Modules\Rentals\Application\Actions\RentalOccupancy;
 use App\Modules\Reservations\Domain\Models\Reservation;
 use Carbon\CarbonInterface;
 use Closure;
@@ -22,7 +23,10 @@ class ReservationGuard
     /** Espera máxima por um bloqueio nestas transacções (o valor por defeito do MySQL é 50 s). */
     private const int LOCK_WAIT_SECONDS = 10;
 
-    public function __construct(private readonly ReservableFleet $fleet) {}
+    public function __construct(
+        private readonly ReservableFleet $fleet,
+        private readonly RentalOccupancy $rentals,
+    ) {}
 
     /**
      * Bloqueia as linhas (delegação, categoria), por ordem, para evitar deadlocks.
@@ -86,9 +90,9 @@ class ReservationGuard
      *
      * @throws ValidationException
      */
-    public function assertAvailable(array $target, CarbonInterface $start, CarbonInterface $end, ?int $exceptId = null): void
+    public function assertAvailable(array $target, CarbonInterface $start, CarbonInterface $end, ?int $exceptId = null, ?int $exceptContractId = null): void
     {
-        $message = $this->problem($target, $start, $end, $exceptId, true);
+        $message = $this->problem($target, $start, $end, $exceptId, true, $exceptContractId);
         if ($message !== null) {
             throw ValidationException::withMessages([$message[0] => $message[1]]);
         }
@@ -97,10 +101,13 @@ class ReservationGuard
     /**
      * Motivo da indisponibilidade ou null se houver lugar. Sem `$locking` serve para pré-visualizar.
      *
+     * Capacidade = viaturas «Disponível» + viaturas dos contratos em curso (spec Contratos §4); ocupação = reservas
+     * activas + contratos em curso (`RentalOccupancy`). `$exceptId` e `$exceptContractId` excluem a própria reserva ou contrato.
+     *
      * @param  array{branch_id: int, category_id: int, model_id?: int|null, vehicle_id?: int|null}  $target
      * @return array{0: string, 1: string}|null [campo, mensagem]
      */
-    public function problem(array $target, CarbonInterface $start, CarbonInterface $end, ?int $exceptId = null, bool $locking = false): ?array
+    public function problem(array $target, CarbonInterface $start, CarbonInterface $end, ?int $exceptId = null, bool $locking = false, ?int $exceptContractId = null): ?array
     {
         $branchId = $target['branch_id'];
         $categoryId = $target['category_id'];
@@ -113,6 +120,11 @@ class ReservationGuard
             ->when($exceptId !== null, fn ($q) => $q->whereKeyNot($exceptId))
             ->when($locking, fn ($q) => $q->sharedLock())
             ->get(['id', 'pickup_at', 'blocks_until', 'model_id', 'vehicle_id']);
+        // A viatura do contrato excluído continua a contar como capacidade; só a sua ocupação é ignorada.
+        $allContracts = $this->rentals->handle($branchId, $categoryId);
+        $contracts = array_values(array_filter($allContracts, fn (array $c) => $c['contract_id'] !== $exceptContractId));
+
+        $window = [$start->getTimestamp(), $end->getTimestamp()];
 
         if ($vehicleId !== null) {
             $vehicle = $this->fleet->vehicle($vehicleId, $branchId, $locking);
@@ -124,22 +136,31 @@ class ReservationGuard
                 ->where('vehicle_id', $vehicleId)->active()->overlapping($start, $end)
                 ->when($exceptId !== null, fn ($q) => $q->whereKeyNot($exceptId))
                 ->when($locking, fn ($q) => $q->sharedLock())->exists();
-            if (! $vehicle['available'] || $taken) {
+            // Alugada: livre só fora do período do contrato em curso.
+            $contract = $this->rentals->forVehicle($vehicleId, $exceptContractId);
+            $usable = $vehicle['available'] || ($vehicle['rented'] && ($contract !== null || $exceptContractId !== null));
+            $busy = $contract !== null && $contract['start'] < $window[1] && $contract['end'] > $window[0];
+            if (! $usable || $taken || $busy) {
                 return ['vehicle_id', 'A viatura escolhida não está livre neste período.'];
             }
         }
 
-        $window = [$start->getTimestamp(), $end->getTimestamp()];
-        $intervals = fn ($subset) => $subset->map(fn (Reservation $r) => [$r->pickup_at->getTimestamp(), $r->blocks_until->getTimestamp()]);
+        $intervals = fn ($subset, array $contractSubset) => [
+            ...$subset->map(fn (Reservation $r) => [$r->pickup_at->getTimestamp(), $r->blocks_until->getTimestamp()])->all(),
+            ...array_map(fn (array $c) => [$c['start'], $c['end']], $contractSubset),
+        ];
 
-        if (Occupancy::peak($intervals($rows), ...$window) + 1 > $this->fleet->handle($branchId, $categoryId)) {
+        $capacity = $this->fleet->handle($branchId, $categoryId) + count($allContracts);
+        if (Occupancy::peak($intervals($rows, $contracts), ...$window) + 1 > $capacity) {
             return ['category_id', 'Não há viaturas disponíveis desta categoria para o período escolhido.'];
         }
 
         if ($modelId !== null) {
             $modelVehicles = $this->fleet->vehicleIdsOfModel($branchId, $categoryId, $modelId);
             $subset = $rows->filter(fn (Reservation $r) => $r->model_id === $modelId || in_array($r->vehicle_id, $modelVehicles, true));
-            if (Occupancy::peak($intervals($subset), ...$window) + 1 > $this->fleet->handle($branchId, $categoryId, $modelId)) {
+            $ofModel = fn (array $c) => in_array($c['vehicle_id'], $modelVehicles, true);
+            $modelContracts = array_values(array_filter($contracts, $ofModel));
+            if (Occupancy::peak($intervals($subset, $modelContracts), ...$window) + 1 > $this->fleet->handle($branchId, $categoryId, $modelId) + count(array_filter($allContracts, $ofModel))) {
                 return ['model_id', 'Não há viaturas disponíveis deste modelo para o período escolhido.'];
             }
         }

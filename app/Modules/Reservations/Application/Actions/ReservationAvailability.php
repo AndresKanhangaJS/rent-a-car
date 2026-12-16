@@ -3,6 +3,7 @@
 namespace App\Modules\Reservations\Application\Actions;
 
 use App\Modules\Fleet\Application\Actions\ReservableFleet;
+use App\Modules\Rentals\Application\Actions\RentalOccupancy;
 use App\Modules\Reservations\Application\Occupancy;
 use App\Modules\Reservations\Domain\Models\Reservation;
 use Carbon\CarbonImmutable;
@@ -14,7 +15,10 @@ use Carbon\CarbonInterface;
  */
 class ReservationAvailability
 {
-    public function __construct(private readonly ReservableFleet $fleet) {}
+    public function __construct(
+        private readonly ReservableFleet $fleet,
+        private readonly RentalOccupancy $rentals,
+    ) {}
 
     /** Viaturas livres de uma categoria (e modelo) em todo o período. */
     public function handle(int $branchId, int $categoryId, ?int $modelId, CarbonInterface $start, CarbonInterface $end): int
@@ -22,14 +26,21 @@ class ReservationAvailability
         $rows = Reservation::query()->withoutGlobalScopes()->where('branch_id', $branchId)->where('category_id', $categoryId)
             ->active()->overlapping($start, $end)->get(['pickup_at', 'blocks_until', 'model_id', 'vehicle_id']);
 
+        $contracts = $this->rentals->handle($branchId, $categoryId);
+
         if ($modelId !== null) {
             $ids = $this->fleet->vehicleIdsOfModel($branchId, $categoryId, $modelId);
             $rows = $rows->filter(fn (Reservation $r) => $r->model_id === $modelId || in_array($r->vehicle_id, $ids, true));
+            $contracts = array_values(array_filter($contracts, fn (array $c) => in_array($c['vehicle_id'], $ids, true)));
         }
 
-        $peak = Occupancy::peak($rows->map(fn (Reservation $r) => [$r->pickup_at->getTimestamp(), $r->blocks_until->getTimestamp()]), $start->getTimestamp(), $end->getTimestamp());
+        $intervals = [
+            ...$rows->map(fn (Reservation $r) => [$r->pickup_at->getTimestamp(), $r->blocks_until->getTimestamp()])->all(),
+            ...array_map(fn (array $c) => [$c['start'], $c['end']], $contracts),
+        ];
+        $peak = Occupancy::peak($intervals, $start->getTimestamp(), $end->getTimestamp());
 
-        return max(0, $this->fleet->handle($branchId, $categoryId, $modelId) - $peak);
+        return max(0, $this->fleet->handle($branchId, $categoryId, $modelId) + count($contracts) - $peak);
     }
 
     /** R18: a viatura tem reserva activa atribuída que ainda não terminou. */
@@ -55,10 +66,15 @@ class ReservationAvailability
             ->active()->overlapping($start, $end)
             ->get(['category_id', 'pickup_at', 'blocks_until'])->groupBy('category_id');
 
+        $contracts = $this->rentals->byCategory($branchId, $categoryIds);
+
         $result = [];
         foreach ($categoryIds as $categoryId) {
-            $intervals = ($rows->get($categoryId) ?? collect())->map(fn (Reservation $r) => [$r->pickup_at->getTimestamp(), $r->blocks_until->getTimestamp()])->all();
-            $fleet = $capacity[$categoryId] ?? 0;
+            $intervals = [
+                ...($rows->get($categoryId) ?? collect())->map(fn (Reservation $r) => [$r->pickup_at->getTimestamp(), $r->blocks_until->getTimestamp()])->all(),
+                ...array_map(fn (array $c) => [$c['start'], $c['end']], $contracts[$categoryId] ?? []),
+            ];
+            $fleet = ($capacity[$categoryId] ?? 0) + count($contracts[$categoryId] ?? []);
             for ($i = 0; $i < $days; $i++) {
                 $day = $start->addDays($i);
                 $booked = Occupancy::peak($intervals, $day->getTimestamp(), $day->addDay()->getTimestamp());
