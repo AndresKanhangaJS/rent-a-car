@@ -10,13 +10,17 @@ use App\Modules\Fleet\Domain\Enums\TransferStatus;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleStatus;
 use App\Modules\Fleet\Domain\Models\VehicleTransfer;
+use App\Modules\Reservations\Application\Actions\ReservationAvailability;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /** RF-10: saída da origem → viatura "Em transferência". */
 class DispatchTransfer
 {
-    public function __construct(private readonly VehicleHistory $history) {}
+    public function __construct(
+        private readonly VehicleHistory $history,
+        private readonly ReservationAvailability $reservations,
+    ) {}
 
     public function handle(VehicleTransfer $transfer, int $km, FuelLevel $fuel, ?string $driver, User $by): VehicleTransfer
     {
@@ -30,6 +34,11 @@ class DispatchTransfer
 
             if (! $vehicle->status->isSystem(SystemStatus::Available)) {
                 throw ValidationException::withMessages(['transfer' => "A viatura está «{$vehicle->status->name}» e não pode ser expedida."]);
+            }
+
+            // Spec Reservas R18: a viatura pode ter sido atribuída a uma reserva depois do pedido.
+            if ($this->reservations->vehicleHasActiveReservations($vehicle->id)) {
+                throw ValidationException::withMessages(['transfer' => 'A viatura está atribuída a uma reserva activa. Retire a atribuição antes de a expedir.']);
             }
 
             $this->history->recordOdometer($vehicle, $km, 'transfer', $by, 'km');

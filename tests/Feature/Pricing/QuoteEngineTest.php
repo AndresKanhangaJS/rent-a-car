@@ -99,7 +99,7 @@ test('mileage, deposit and extras with cap', function () {
 
     $extras = collect($q['lines'])->where('type', 'extra')->pluck('amount', 'description');
     expect($extras->all())->toBe(['Cadeira de criança × 2' => kz(30000), 'Taxa de aeroporto' => kz(5000)])
-        ->and($q['mileage'])->toBe(['unlimited' => false, 'included_km' => 2000, 'extra_km_amount' => kz(150)])
+        ->and($q['mileage'])->toBe(['unlimited' => false, 'included_km' => 2000, 'km_per_day' => 200, 'extra_km_amount' => kz(150)])
         ->and($q['deposit'])->toBe(kz(150000));
 
     expect(fn () => quote($branch, ['category_id' => $category->id], '2027-03-01 10:00', '2027-03-02 10:00', ['extras' => [$airport->id => 2]]))

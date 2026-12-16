@@ -8,6 +8,7 @@ use App\Modules\Fleet\Domain\Enums\TransferStatus;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleTransfer;
 use App\Modules\Organization\Domain\Models\Branch;
+use App\Modules\Reservations\Application\Actions\ReservationAvailability;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,6 +17,8 @@ use Illuminate\Validation\ValidationException;
 /** RF-09 / RN-06 / RN-07: pedido pela sede; só viaturas Disponível sem transferência activa. */
 class RequestTransfer
 {
+    public function __construct(private readonly ReservationAvailability $reservations) {}
+
     public function handle(Vehicle $vehicle, Branch $to, ?Carbon $expectedOn, ?string $notes, User $by): VehicleTransfer
     {
         return DB::transaction(function () use ($vehicle, $to, $expectedOn, $notes, $by) {
@@ -23,6 +26,11 @@ class RequestTransfer
 
             if (! $locked->status->isSystem(SystemStatus::Available)) {
                 throw ValidationException::withMessages(['vehicle_id' => 'Só é possível transferir viaturas disponíveis.']);
+            }
+
+            // Spec Reservas R18: retirar primeiro a atribuição da viatura nas reservas activas.
+            if ($this->reservations->vehicleHasActiveReservations($locked->id)) {
+                throw ValidationException::withMessages(['vehicle_id' => 'A viatura está atribuída a uma reserva activa. Retire a atribuição antes de a transferir.']);
             }
 
             if ($to->id === $locked->branch_id || ! $to->is_active) {

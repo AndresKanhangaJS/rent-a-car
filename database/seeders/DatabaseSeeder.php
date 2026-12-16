@@ -20,6 +20,8 @@ use App\Modules\Pricing\Domain\Models\RatePlan;
 use App\Modules\Pricing\Domain\Models\RatePlanItem;
 use App\Modules\Pricing\Domain\Models\Season;
 use App\Modules\Pricing\Domain\Models\TaxRate;
+use App\Modules\Reservations\Application\Actions\SaveReservation;
+use App\Modules\Reservations\Domain\Models\BranchReservationSettings;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Arr;
 
@@ -54,6 +56,7 @@ class DatabaseSeeder extends Seeder
             ['gestor@rentacar.test', 'Gestor Benguela', Role::BranchManager, [$benguela->id]],
             ['balcao@rentacar.test', 'Agente Balcão', Role::CounterAgent, [$benguela->id, $lubango->id]],
             ['frota@rentacar.test', 'Técnico Frota', Role::FleetTechnician, [$hq->id]],
+            ['central@rentacar.test', 'Central de Reservas', Role::ReservationsAgent, []],
         ];
 
         foreach ($users as [$email, $name, $role, $branches]) {
@@ -65,6 +68,37 @@ class DatabaseSeeder extends Seeder
         $this->seedFleet([$hq, $benguela, $lubango]);
         $this->seedCustomers([$hq, $benguela, $lubango]);
         $this->seedPricing([$hq, $benguela, $lubango]);
+        $this->seedReservations([$hq, $benguela, $lubango]);
+    }
+
+    /**
+     * Reservas de demonstração (penalizações fictícias, só para mostrar o fluxo).
+     *
+     * @param  list<Branch>  $branches
+     */
+    private function seedReservations(array $branches): void
+    {
+        $admin = User::query()->where('email', 'admin@rentacar.test')->firstOrFail();
+        $save = app(SaveReservation::class);
+
+        foreach ($branches as $branch) {
+            BranchReservationSettings::query()->create([
+                'branch_id' => $branch->id, 'cancellation_fee_type' => 'percent', 'cancellation_fee_bp' => 2000,
+                'no_show_fee_type' => 'percent', 'no_show_fee_bp' => 5000,
+            ]);
+
+            $categoryIds = Vehicle::query()->where('branch_id', $branch->id)->distinct()->limit(2)->pluck('category_id');
+            $customers = Customer::query()->where('branch_id', $branch->id)->where('type', 'individual')->limit(4)->pluck('id');
+
+            foreach ($customers as $i => $customerId) {
+                $pickup = now('Africa/Luanda')->addDays(2 + $i * 3)->setTime(9, 0);
+                $save->handle([
+                    'branch_id' => $branch->id, 'customer_id' => $customerId, 'return_branch_id' => $branch->id,
+                    'category_id' => $categoryIds[$i % max(1, $categoryIds->count())], 'pickup_at' => $pickup->format('Y-m-d\TH:i'),
+                    'return_at' => $pickup->addDays(3)->format('Y-m-d\TH:i'), 'manual_discount_bp' => 0,
+                ], $admin, null, $i % 2 === 0);
+            }
+        }
     }
 
     /**

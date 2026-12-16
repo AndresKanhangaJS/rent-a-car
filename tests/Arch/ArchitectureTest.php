@@ -45,3 +45,31 @@ arch('pricing actions expose a handle method')
 arch('pricing uses fleet and customers only through their public actions')
     ->expect('App\\Modules\\Pricing')
     ->not->toUse(['App\\Modules\\Fleet\\Domain', 'App\\Modules\\Customers\\Domain']);
+
+arch('reservations domain does not depend on HTTP')
+    ->expect('App\\Modules\\Reservations\\Domain')
+    ->not->toUse(['Illuminate\\Http', 'Inertia']);
+
+arch('reservations actions expose a handle method')
+    ->expect('App\\Modules\\Reservations\\Application\\Actions')
+    ->toHaveMethod('handle');
+
+arch('reservations uses other modules only through their public actions')
+    ->expect('App\\Modules\\Reservations')
+    ->not->toUse(['App\\Modules\\Fleet\\Domain', 'App\\Modules\\Customers\\Domain', 'App\\Modules\\Pricing\\Domain']);
+
+arch('rentals domain does not depend on HTTP')
+    ->expect('App\\Modules\\Rentals\\Domain')
+    ->not->toUse(['Illuminate\\Http', 'Inertia']);
+
+arch('rentals actions expose a handle method')
+    ->expect('App\\Modules\\Rentals\\Application\\Actions')
+    ->toHaveMethod('handle');
+
+arch('rentals uses other modules only through their public actions')
+    ->expect('App\\Modules\\Rentals')
+    ->not->toUse(['App\\Modules\\Fleet\\Domain', 'App\\Modules\\Customers\\Domain', 'App\\Modules\\Pricing\\Domain', 'App\\Modules\\Reservations\\Domain']);
+
+arch('reservations does not depend on rentals internals')
+    ->expect('App\\Modules\\Reservations')
+    ->not->toUse('App\\Modules\\Rentals\\Domain');

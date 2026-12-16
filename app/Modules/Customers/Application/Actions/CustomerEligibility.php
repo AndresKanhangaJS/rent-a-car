@@ -16,6 +16,22 @@ class CustomerEligibility
     public function __construct(private readonly BlockedElsewhere $blockedElsewhere) {}
 
     /**
+     * Versão por IDs para outros módulos (não expõe modelos). Condutor de outro cliente conta como inelegível.
+     *
+     * @return array{eligible: bool, reasons: list<string>, warnings: list<string>}
+     */
+    public function forIds(int $customerId, ?int $driverId = null): array
+    {
+        $customer = Customer::query()->withoutGlobalScopes()->findOrFail($customerId);
+        $driver = $driverId === null ? null : Driver::query()->withoutGlobalScopes()->find($driverId);
+        if ($driverId !== null && $driver === null) {
+            return ['eligible' => false, 'reasons' => ['Condutor inexistente.'], 'warnings' => []];
+        }
+
+        return $this->handle($customer, $driver);
+    }
+
+    /**
      * @return array{eligible: bool, reasons: list<string>, warnings: list<string>}
      */
     public function handle(Customer $customer, ?Driver $driver = null): array

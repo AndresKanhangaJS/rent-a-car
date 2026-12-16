@@ -50,7 +50,7 @@ class QuotePrice
     ) {}
 
     /**
-     * @param  array{branch_id: int, vehicle_id?: int|null, category_id?: int|null, model_id?: int|null, pickup_at: CarbonInterface, return_at: CarbonInterface, extras?: array<int, int>, customer_id?: int|null}  $input
+     * @param  array{branch_id: int, vehicle_id?: int|null, category_id?: int|null, model_id?: int|null, pickup_at: CarbonInterface, return_at: CarbonInterface, extras?: array<int, int>, customer_id?: int|null, manual_discount_bp?: int}  $input
      * @return array<string, mixed>
      */
     public function handle(array $input): array
@@ -130,7 +130,8 @@ class QuotePrice
 
         $extraLines = $this->extraLines($branchId, $input['extras'] ?? [], $plan, $chargeableDays, $totalHours);
         $discountLines = $this->discountLines($agreement, $lines, $extraLines, $plan);
-        $lines = [...$lines, ...$discountLines, ...$extraLines];
+        $manualLines = $this->manualDiscountLines((int) ($input['manual_discount_bp'] ?? 0), [...$lines, ...$discountLines, ...$extraLines], $plan);
+        $lines = [...$lines, ...$discountLines, ...$extraLines, ...$manualLines];
 
         $lines = array_map(fn (array $l) => $this->tax($l, $plan, $pickupDate), $lines);
 
@@ -159,8 +160,11 @@ class QuotePrice
             'mileage' => [
                 'unlimited' => $unlimited,
                 'included_km' => $unlimited ? null : (int) $kmPerDay * $chargeableDays,
+                'km_per_day' => $unlimited ? null : (int) $kmPerDay,
                 'extra_km_amount' => $unlimited ? 0 : $item->extra_km_amount,
             ],
+            // Contratos (spec Contratos C2): valores do atraso na data de devolução, na convenção do tarifário.
+            'late_rates' => $this->lateRates($item, $seasonItems, $seasons, $return->toDateString(), $totalHours) + ['tax_code' => $plan->tax_code],
             'calculated_at' => now()->toIso8601String(),
         ];
     }
@@ -178,7 +182,13 @@ class QuotePrice
             return [[TargetType::Vehicle, $vehicle['id']], [TargetType::Model, $vehicle['model_id']], [TargetType::Category, $vehicle['category_id']]];
         }
         if (($input['model_id'] ?? null) !== null) {
-            return [[TargetType::Model, (int) $input['model_id']]];
+            // Reserva por modelo dentro de uma categoria: sem preço do modelo, usa o da categoria.
+            $candidates = [[TargetType::Model, (int) $input['model_id']]];
+            if (($input['category_id'] ?? null) !== null) {
+                $candidates[] = [TargetType::Category, (int) $input['category_id']];
+            }
+
+            return $candidates;
         }
         if (($input['category_id'] ?? null) !== null) {
             return [[TargetType::Category, (int) $input['category_id']]];
@@ -282,6 +292,29 @@ class QuotePrice
 
         // Equivalente diário (semana ÷ 7, mês ÷ 30) — P12.
         return [Amount::mulDiv($band->amount, 10_000 + $adjust, $band->unit->days() * 10_000), $label, $band, $adjust];
+    }
+
+    /**
+     * Valor de um dia e de uma hora de atraso (P13): dia ao equivalente diário do escalão (no mínimo o de 24 h),
+     * hora ao preço horário, se existir.
+     *
+     * @param  Collection<int, RatePlanItem>  $seasonItems
+     * @param  Collection<int, Season>  $seasons
+     * @return array{daily: int, hourly: int|null}
+     */
+    private function lateRates(RatePlanItem $item, Collection $seasonItems, Collection $seasons, string $date, int $totalHours): array
+    {
+        $hourly = $this->hourlyRate($item, $seasonItems, $seasons, $date);
+        try {
+            [$daily, , $band] = $this->rate($item, $seasonItems, $seasons, $date, max(24, $totalHours), null);
+            if ($band->unit === RateUnit::Hour) {
+                $daily = Amount::mul($daily, 24);
+            }
+        } catch (ValidationException) {
+            $daily = Amount::mul((int) $hourly, 24); // tarifário só horário, sem escalão de 24 h
+        }
+
+        return ['daily' => $daily, 'hourly' => $hourly];
     }
 
     /**
@@ -403,6 +436,41 @@ class QuotePrice
         }
 
         return $lines;
+    }
+
+    /**
+     * Desconto manual do balcão (Reservas RN-14, Preços P16): sobre aluguer, extras e desconto do acordo,
+     * antes de imposto, uma linha por código de imposto. O limite por papel é validado por quem chama.
+     *
+     * @param  list<array<string, mixed>>  $lines
+     * @return list<array<string, mixed>>
+     */
+    private function manualDiscountLines(int $bp, array $lines, RatePlan $plan): array
+    {
+        if ($bp <= 0) {
+            return [];
+        }
+        if ($bp > 10_000) {
+            self::fail('manual_discount_bp', 'Desconto inválido.');
+        }
+
+        $base = [];
+        foreach ($lines as $line) {
+            $code = (string) $line['tax_code'];
+            $base[$code] = ($base[$code] ?? 0) + (int) $line['amount'];
+        }
+
+        $label = 'Desconto manual ('.self::bp($bp).')';
+        $result = [];
+        foreach ($base as $code => $amount) {
+            $discount = Amount::percent(max(0, $amount), $bp);
+            if ($discount > 0) {
+                $suffix = count($base) > 1 && $code !== $plan->tax_code ? " sobre {$code}" : '';
+                $result[] = $this->line('discount', $label.$suffix, 1, null, -$discount, $code);
+            }
+        }
+
+        return $result;
     }
 
     /** Caução: a do acordo substitui a do preço, desde que esteja na mesma moeda. */

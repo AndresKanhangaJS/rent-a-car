@@ -14,6 +14,7 @@ enum Role: string
     case BranchManager = 'branch-manager';
     case CounterAgent = 'counter-agent';
     case FleetTechnician = 'fleet-technician';
+    case ReservationsAgent = 'reservations-agent';
 
     public function label(): string
     {
@@ -25,19 +26,21 @@ enum Role: string
             self::BranchManager => 'Gestor de Delegação',
             self::CounterAgent => 'Agente de Balcão',
             self::FleetTechnician => 'Técnico de Frota',
+            self::ReservationsAgent => 'Central de Reservas',
         };
     }
 
     /** Acesso a todas as delegações (sem afectação). */
     public function isGlobal(): bool
     {
-        return in_array($this, [self::SystemAdministrator, self::Management, self::Finance, self::Auditor], true);
+        return in_array($this, [self::SystemAdministrator, self::Management, self::Finance, self::Auditor, self::ReservationsAgent], true);
     }
 
     /** MFA obrigatório (D4). */
     public function requiresMfa(): bool
     {
-        return in_array($this, [self::SystemAdministrator, self::Management, self::Finance, self::BranchManager], true);
+        // Central de Reservas: acesso global a dados de clientes (revisão de segurança, product owner 2026-12-15).
+        return in_array($this, [self::SystemAdministrator, self::Management, self::Finance, self::BranchManager, self::ReservationsAgent], true);
     }
 
     /**
@@ -67,15 +70,33 @@ enum Role: string
             Permission::CustomersBlock, Permission::CustomersImport, Permission::CustomerBlockReasonsManage,
         ];
 
+        // Spec Reservas §9 (R13, R14).
+        $reservationsDesk = [
+            Permission::ReservationsView, Permission::ReservationsCreate, Permission::ReservationsUpdate, Permission::ReservationsCancel,
+        ];
+
+        // Spec Contratos §9 (C8).
+        $rentalsDesk = [
+            Permission::RentalsView, Permission::RentalsCreate, Permission::RentalsCheckOut, Permission::RentalsExtend,
+            Permission::RentalsCheckIn, Permission::RentalsClose, Permission::RentalsCancel,
+        ];
+        $rentalsManager = [...$rentalsDesk, Permission::RentalsSwap, Permission::RentalsApprove, Permission::RentalsSettingsManage];
+
         return match ($this) {
             self::SystemAdministrator => Permission::cases(),
-            self::Management => [Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq],
-            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView],
+            self::Management => [
+                Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq, ...$reservationsDesk,
+                Permission::ReservationsSettingsManage, Permission::ReservationsDiscountLimitsManage,
+                ...$rentalsManager, Permission::RentalsCatalogManage,
+            ],
+            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView, Permission::ReservationsView, Permission::RentalsView],
             self::Auditor => [
                 Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
                 Permission::VehiclesView, Permission::TransfersView,
                 Permission::CustomersView,
                 Permission::PricingView,
+                Permission::ReservationsView,
+                Permission::RentalsView,
             ],
             self::BranchManager => [
                 Permission::BranchesView, Permission::UsersView,
@@ -84,16 +105,27 @@ enum Role: string
                 Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
                 Permission::CustomersBlock,
                 Permission::PricingView, Permission::PricingManage, Permission::PricingAgreementsManage, Permission::PricingImport,
+                ...$reservationsDesk, Permission::ReservationsSettingsManage,
+                ...$rentalsManager,
             ],
             self::CounterAgent => [
                 Permission::VehiclesView,
                 Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate, Permission::CustomersUpdateFiscal,
                 Permission::PricingView,
+                ...$reservationsDesk,
+                ...$rentalsDesk,
             ],
             self::FleetTechnician => [
                 Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,
                 Permission::VehiclesChangeStatus, Permission::VehiclesImport,
                 Permission::TransfersView, Permission::TransfersDispatch, Permission::TransfersReceive,
+            ],
+            self::ReservationsAgent => [
+                Permission::VehiclesView,
+                Permission::CustomersView, Permission::CustomersCreate, Permission::CustomersUpdate,
+                Permission::PricingView,
+                ...$reservationsDesk,
+                Permission::RentalsView,
             ],
         };
     }

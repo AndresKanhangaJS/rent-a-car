@@ -46,6 +46,25 @@ enum Permission: string
     case PricingCurrenciesManage = 'pricing.currencies.manage';
     case PricingImport = 'pricing.import';
 
+    case ReservationsView = 'reservations.view';
+    case ReservationsCreate = 'reservations.create';
+    case ReservationsUpdate = 'reservations.update';
+    case ReservationsCancel = 'reservations.cancel';
+    case ReservationsSettingsManage = 'reservations.settings.manage';
+    case ReservationsDiscountLimitsManage = 'reservations.discount-limits.manage';
+
+    case RentalsView = 'rentals.contracts.view';
+    case RentalsCreate = 'rentals.contracts.create';
+    case RentalsCheckOut = 'rentals.contracts.check-out';
+    case RentalsExtend = 'rentals.contracts.extend';
+    case RentalsSwap = 'rentals.contracts.swap';
+    case RentalsCheckIn = 'rentals.contracts.check-in';
+    case RentalsClose = 'rentals.contracts.close';
+    case RentalsApprove = 'rentals.contracts.approve';
+    case RentalsCancel = 'rentals.contracts.cancel';
+    case RentalsSettingsManage = 'rentals.settings.manage';
+    case RentalsCatalogManage = 'rentals.catalog.manage';
+
     public function label(): string
     {
         return match ($this) {
@@ -83,6 +102,23 @@ enum Permission: string
             self::PricingTaxesManage => 'Gerir taxas de imposto',
             self::PricingCurrenciesManage => 'Gerir moedas',
             self::PricingImport => 'Importar preços',
+            self::ReservationsView => 'Ver reservas e disponibilidade',
+            self::ReservationsCreate => 'Criar reservas',
+            self::ReservationsUpdate => 'Alterar e confirmar reservas',
+            self::ReservationsCancel => 'Cancelar reservas e registar não comparência',
+            self::ReservationsSettingsManage => 'Configurar reservas da delegação',
+            self::ReservationsDiscountLimitsManage => 'Gerir limites de desconto',
+            self::RentalsView => 'Ver contratos',
+            self::RentalsCreate => 'Abrir contratos',
+            self::RentalsCheckOut => 'Entregar viaturas (check-out)',
+            self::RentalsExtend => 'Prolongar contratos',
+            self::RentalsSwap => 'Trocar a viatura de um contrato',
+            self::RentalsCheckIn => 'Receber viaturas (check-in)',
+            self::RentalsClose => 'Fechar contratos',
+            self::RentalsApprove => 'Avaliar danos e aprovar prolongamentos com preço mais baixo',
+            self::RentalsCancel => 'Cancelar contratos antes da entrega',
+            self::RentalsSettingsManage => 'Configurar contratos da delegação',
+            self::RentalsCatalogManage => 'Gerir condições gerais e lista de verificação',
         };
     }
 

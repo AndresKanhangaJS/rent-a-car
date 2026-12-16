@@ -187,6 +187,7 @@ class CustomerController extends Controller
         }
 
         $results = self::search(Customer::query()->with('individual'), $q)
+            ->when($request->integer('branch') > 0, fn (Builder $w) => $w->where('branch_id', $request->integer('branch')))
             ->orderBy('name')->limit(10)->get()
             ->map(fn (Customer $c) => [
                 'id' => $c->id,
