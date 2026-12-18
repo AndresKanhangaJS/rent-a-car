@@ -12,6 +12,8 @@ use App\Modules\Fleet\Application\Actions\ReservableFleet;
 use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Organization\Application\BranchAccess;
 use App\Modules\Organization\Domain\Models\Branch;
+use App\Modules\Payments\Application\Actions\CustomerBalance;
+use App\Modules\Payments\Application\Actions\DocumentBalance;
 use App\Modules\Pricing\Application\Actions\BranchExtras;
 use App\Modules\Pricing\Application\Actions\SettleRental;
 use App\Modules\Rentals\Application\Actions\OpenRental;
@@ -173,7 +175,12 @@ class RentalController extends Controller
         $active = $c->status === ContractStatus::Active;
         $returned = $c->status === ContractStatus::Returned;
 
+        // Pagamentos RF-08: resumo da conta do contrato (só para quem vê pagamentos).
+        $viewer = request()->user();
+        $payments = $viewer instanceof User && $viewer->hasPermissionTo(Permission::PaymentsView->value) ? ['account' => app(DocumentBalance::class)->handle($c->id)] : null;
+
         return Inertia::render('rentals/show', [
+            'payments' => $payments,
             'contract' => [
                 'id' => $c->id, 'number' => $c->number, 'status' => $c->status->value, 'status_label' => $c->status->label(), 'late' => $c->isLate(),
                 'branch' => $c->branch->name, 'return_branch' => $c->returnBranch->name, 'actual_return_branch' => $c->actualReturnBranch?->name,
@@ -263,6 +270,8 @@ class RentalController extends Controller
             'checklist' => RentalChecklistItem::query()->active()->get(['id', 'name'])->map(fn (RentalChecklistItem $i) => ['value' => (string) $i->id, 'label' => $i->name])->values(),
             'damageOptions' => self::damageOptions(),
             'depositMethods' => DepositMethod::options(),
+            // Pagamentos Y10 / CA-09: só totais, em todas as delegações; não bloqueia.
+            'customerBalance' => app(CustomerBalance::class)->handle($c->customer_id),
             'decimals' => $this->extras->decimals(),
         ]);
     }

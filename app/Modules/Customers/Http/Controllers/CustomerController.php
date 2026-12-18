@@ -21,8 +21,11 @@ use App\Modules\Customers\Http\Requests\CustomerFiscalRequest;
 use App\Modules\Customers\Http\Requests\CustomerRequest;
 use App\Modules\Customers\Http\Resources\CustomerResource;
 use App\Modules\Identity\Application\ActiveBranch;
+use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Organization\Application\BranchAccess;
 use App\Modules\Organization\Domain\Models\Branch;
+use App\Modules\Payments\Application\Actions\CustomerBalance;
+use App\Modules\Pricing\Application\Actions\BranchExtras;
 use App\Modules\Shared\Http\ListQuery;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -132,6 +135,9 @@ class CustomerController extends Controller
             'drivers' => $drivers,
             'blocks' => $blocks,
             'eligibility' => $eligibility->handle($customer),
+            // Pagamentos Y10: totais em dívida e em crédito em todas as delegações.
+            'balance' => $user->hasPermissionTo(Permission::PaymentsView->value) ? app(CustomerBalance::class)->handle($customer->id) : null,
+            'decimals' => app(BranchExtras::class)->decimals(),
             'blockReasons' => $user->can('block', $customer)
                 ? CustomerBlockReason::query()->active()->orderBy('sort_order')->orderBy('name')->get(['id', 'name'])
                     ->map(fn (CustomerBlockReason $r) => ['value' => (string) $r->id, 'label' => $r->name])

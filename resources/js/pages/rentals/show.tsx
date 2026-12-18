@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import RentalActionController from '@/actions/App/Modules/Rentals/Http/Controllers/RentalActionController';
 import { Field } from '@/components/form-field';
+import { BalancePanel } from '@/components/payments/balance-panel';
 import { PageHeader } from '@/components/page-header';
 import {
     fuelLabel,
@@ -31,6 +32,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import type { AccountSummary } from '@/pages/payments/types';
+import paymentsRoutes from '@/routes/payments';
 import { Spinner } from '@/components/ui/spinner';
 import {
     formatDateTime,
@@ -116,9 +119,11 @@ export default function RentalShow({
     options,
     maxAdjustmentBp,
     history,
+    payments,
     decimals,
     can,
 }: {
+    payments: { account: AccountSummary | null } | null;
     contract: Contract;
     damages: Damage[];
     checklist: {
@@ -297,6 +302,27 @@ export default function RentalShow({
                         {topError}
                     </p>
                 )}
+
+                {payments &&
+                    (payments.account !== null ||
+                        c.reservation_id !== null) && (
+                        <BalancePanel
+                            accounts={
+                                payments.account ? [payments.account] : []
+                            }
+                            href={
+                                payments.account
+                                    ? paymentsRoutes.accounts.show(
+                                          payments.account.id,
+                                      ).url
+                                    : paymentsRoutes.reservations.show(
+                                          c.reservation_id!,
+                                      ).url
+                            }
+                            decimals={decimals}
+                            emptyText="Ainda sem movimentos. O pré-pagamento da reserva e a caução passam para aqui na entrega da viatura."
+                        />
+                    )}
 
                 <div className="grid gap-6 lg:grid-cols-3">
                     <section className="rounded-xl border bg-card p-4 md:p-6">

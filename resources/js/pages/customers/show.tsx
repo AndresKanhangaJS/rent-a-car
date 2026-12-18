@@ -8,6 +8,8 @@ import { ActiveCheckbox } from '@/components/active-checkbox';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
+import { CustomerBalanceNotice } from '@/components/payments/customer-balance-notice';
+import type { CustomerBalance } from '@/components/payments/customer-balance-notice';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,7 +52,11 @@ export default function CustomerShow({
     blocks,
     eligibility,
     blockReasons,
+    balance,
+    decimals,
 }: {
+    balance: CustomerBalance[] | null;
+    decimals: Record<string, number>;
     customer: Customer;
     drivers: Driver[];
     blocks: BlockEntry[];
@@ -163,6 +169,13 @@ export default function CustomerShow({
                             ))}
                         </ul>
                     </section>
+                )}
+
+                {balance && (
+                    <CustomerBalanceNotice
+                        balance={balance}
+                        decimals={decimals}
+                    />
                 )}
 
                 <div className="grid gap-6 lg:grid-cols-3">

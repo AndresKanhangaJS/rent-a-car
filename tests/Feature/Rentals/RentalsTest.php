@@ -331,7 +331,7 @@ test('the full flow works over HTTP', function () {
     $this->actingAs($agent)->get(route('rentals.check-out', $contract))->assertOk();
     $this->actingAs($agent)->post(route('rentals.check-out.store', $contract), [
         'vehicle_id' => $vehicle->id, 'driver_id' => $ctx['driver']->id, 'out_km' => $vehicle->odometer_km, 'out_fuel' => 4,
-        'deposit_method' => 'card', 'damages' => [['zone' => 'rear', 'type' => 'scratch', 'severity' => 'minor']],
+        'deposit_method' => 'card', 'deposit_reference' => 'TPA-1', 'damages' => [['zone' => 'rear', 'type' => 'scratch', 'severity' => 'minor']],
     ])->assertRedirect(route('rentals.show', $contract))->assertSessionHasNoErrors();
 
     $this->actingAs($agent)->get(route('rentals.show', $contract))->assertOk();

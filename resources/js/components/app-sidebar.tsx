@@ -17,6 +17,8 @@ import {
     OctagonX,
     FileText,
     FileUp,
+    HandCoins,
+    Wallet,
     LayoutGrid,
     Layers,
     ScrollText,
@@ -46,6 +48,7 @@ import rentals from '@/routes/rentals';
 import reservations from '@/routes/reservations';
 import fleet from '@/routes/fleet';
 import imports from '@/routes/imports';
+import payments from '@/routes/payments';
 import type { NavItem } from '@/types';
 
 type GuardedNavItem = NavItem & { permission?: string | string[] };
@@ -90,6 +93,21 @@ const rentalNavItems: GuardedNavItem[] = [
         href: rentals.settings.edit(),
         icon: Settings2,
         permission: ['rentals.settings.manage', 'rentals.catalog.manage'],
+    },
+];
+
+const paymentNavItems: GuardedNavItem[] = [
+    {
+        title: 'Movimentos do dia',
+        href: payments.index(),
+        icon: Wallet,
+        permission: 'payments.entries.view',
+    },
+    {
+        title: 'Valores em dívida',
+        href: payments.debts(),
+        icon: HandCoins,
+        permission: 'payments.entries.view',
     },
 ];
 
@@ -235,6 +253,7 @@ export function AppSidebar() {
         );
     const reservationItems = visible(reservationNavItems);
     const rentalItems = visible(rentalNavItems);
+    const paymentItems = visible(paymentNavItems);
     const customerItems = visible(customerNavItems);
     const pricingItems = visible(pricingNavItems);
     const fleetItems = visible(fleetNavItems);
@@ -261,6 +280,9 @@ export function AppSidebar() {
                 )}
                 {rentalItems.length > 0 && (
                     <NavMain label="Contratos" items={rentalItems} />
+                )}
+                {paymentItems.length > 0 && (
+                    <NavMain label="Pagamentos" items={paymentItems} />
                 )}
                 {customerItems.length > 0 && (
                     <NavMain label="Clientes" items={customerItems} />

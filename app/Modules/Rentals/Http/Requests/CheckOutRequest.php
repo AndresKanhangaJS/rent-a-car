@@ -43,7 +43,8 @@ class CheckOutRequest extends FormRequest
             'out_km' => ['required', 'integer', 'min:0', 'max:2000000'],
             'out_fuel' => ['required', 'integer', 'min:0', 'max:4'],
             'deposit_method' => ['nullable', Rule::enum(DepositMethod::class)],
-            'deposit_reference' => ['nullable', 'string', 'max:100'],
+            // Pagamentos RN-09: a referência do comprovativo é obrigatória excepto em numerário.
+            'deposit_reference' => ['nullable', 'string', 'max:100', Rule::requiredIf(fn () => ! in_array($this->input('deposit_method'), [null, DepositMethod::Cash->value], true))],
             'upgrade_reason' => ['nullable', 'string', 'max:500'],
             'expected_return_at' => ['nullable', 'date_format:'.self::LOCAL],
             ...self::damageRules(),

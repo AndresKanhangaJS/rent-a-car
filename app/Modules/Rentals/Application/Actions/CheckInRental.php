@@ -7,6 +7,7 @@ use App\Modules\Fleet\Application\Actions\RentalFleet;
 use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Pricing\Application\Actions\SettleRental;
 use App\Modules\Rentals\Application\ChecklistCharges;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Application\RentalSettlement;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
@@ -95,6 +96,7 @@ class CheckInRental
             ]);
             ['settlement' => $s, 'warnings' => $warnings] = $this->settlement->handle($c);
             $c->fill(['settlement' => $s, 'subtotal' => $s['subtotal'], 'tax_total' => $s['tax_total'], 'total' => $s['total']])->save();
+            event(RentalAmountDue::for($c));
 
             activity('rentals')->event('checked-in')->causedBy($by)->performedOn($c)
                 ->withProperties([

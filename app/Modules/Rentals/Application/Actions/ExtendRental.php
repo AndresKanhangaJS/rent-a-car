@@ -5,6 +5,7 @@ namespace App\Modules\Rentals\Application\Actions;
 use App\Models\User;
 use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Pricing\Application\Actions\QuotePrice;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
 use App\Modules\Rentals\Application\RentalLocking;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
@@ -69,6 +70,7 @@ class ExtendRental
             ]);
 
             $c->fill(['expected_return_at' => $newReturn, 'quote' => $cheaper ? $old : $new])->save();
+            event(RentalAmountDue::for($c));
 
             activity('rentals')->event('extended')->causedBy($by)->performedOn($c)
                 ->withProperties(['new_return_at' => $newReturn->toIso8601String(), 'kept_previous_price' => $cheaper])->log('Contrato prolongado');

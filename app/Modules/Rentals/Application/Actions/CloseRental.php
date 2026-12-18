@@ -4,6 +4,7 @@ namespace App\Modules\Rentals\Application\Actions;
 
 use App\Models\User;
 use App\Modules\Identity\Domain\Enums\Permission;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Application\RentalSettlement;
 use App\Modules\Rentals\Domain\Enums\AdjustmentKind;
@@ -96,6 +97,7 @@ class CloseRental
                 $c->fill(['status' => ContractStatus::Closed, 'closed_at' => now(), 'closed_by' => $by->id]);
             }
             $c->save();
+            event(RentalAmountDue::for($c));
 
             if ($new !== [] || ($data['damages'] ?? []) !== [] || ($data['checklist'] ?? []) !== []) {
                 activity('rentals')->event('assessed')->causedBy($by)->performedOn($c)

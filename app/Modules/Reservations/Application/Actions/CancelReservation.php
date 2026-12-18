@@ -4,6 +4,7 @@ namespace App\Modules\Reservations\Application\Actions;
 
 use App\Models\User;
 use App\Modules\Reservations\Application\CustomerNotifier;
+use App\Modules\Reservations\Application\Events\ReservationEnded;
 use App\Modules\Reservations\Application\ReservationRules;
 use App\Modules\Reservations\Domain\Enums\ReservationStatus;
 use App\Modules\Reservations\Domain\Models\BranchReservationSettings;
@@ -54,6 +55,7 @@ class CancelReservation
                 'cancelled_at' => now(), 'cancelled_by' => $by->id, 'cancel_reason' => $reason,
                 'penalty_amount' => $penalty['amount'] ?? null, 'penalty_currency' => $penalty['currency'] ?? null,
             ])->save();
+            event(ReservationEnded::for($locked));
 
             return $locked;
         }, 3);

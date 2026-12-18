@@ -2,6 +2,7 @@
 
 namespace App\Modules\Reservations\Application\Actions;
 
+use App\Modules\Reservations\Application\Events\ReservationEnded;
 use App\Modules\Reservations\Domain\Enums\ReservationStatus;
 use App\Modules\Reservations\Domain\Models\Reservation;
 use Illuminate\Support\Facades\DB;
@@ -23,6 +24,7 @@ class ExpirePendingReservations
                         }
 
                         $r->fill(['status' => ReservationStatus::Cancelled, 'expired' => true, 'cancelled_at' => now(), 'cancel_reason' => 'Expirada'])->save();
+                        event(ReservationEnded::for($r));
 
                         return 1;
                     });

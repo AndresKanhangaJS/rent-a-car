@@ -5,6 +5,8 @@ namespace App\Modules\Rentals\Application\Actions;
 use App\Models\User;
 use App\Modules\Fleet\Application\Actions\RentalFleet;
 use App\Modules\Pricing\Application\Actions\QuotePrice;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
+use App\Modules\Rentals\Application\Events\RentalCheckedOut;
 use App\Modules\Rentals\Application\RentalLocking;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
@@ -138,6 +140,10 @@ class CheckOutRental
             foreach ($data['checklist'] ?? [] as $itemId => $mark) {
                 RentalChecklistMark::query()->create(['contract_id' => $c->id, 'item_id' => (int) $itemId, 'stage' => 'out', 'present' => (bool) $mark['present'], 'note' => $mark['note'] ?? null]);
             }
+
+            // Pagamentos (Y2, Y4): conta do contrato e caução recebida, na mesma transacção.
+            event(RentalAmountDue::for($c));
+            event(new RentalCheckedOut($c->id, (int) $c->deposit_amount, $c->deposit_method?->value, $c->deposit_reference, $by->id));
 
             activity('rentals')->event('checked-out')->causedBy($by)->performedOn($c)
                 ->withProperties(['vehicle_id' => $vehicle['id'], 'km' => (int) $data['out_km']])->log("Viatura {$vehicle['plate']} entregue");

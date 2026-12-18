@@ -1,7 +1,7 @@
 # Pagamentos - Pagamentos, Cauções, Reembolsos e Valores em Dívida
 
-- **Estado:** Aprovada
-- **Versão / data:** 1.0, 2026-12-18 (aprovada pelo product owner, incluindo todas as propostas Y1 a Y13)
+- **Estado:** Implementada
+- **Versão / data:** 1.1, 2026-12-18 (aprovada pelo product owner, incluindo todas as propostas Y1 a Y13; 1.1 acrescenta o modelo de dados da implementação)
 - **Módulos:** `Payments` (novo). Depende de `Organization` (delegações), `Customers` (cliente, `CustomerDirectory`), `Reservations` (reserva, pré-pagamento, penalizações, por Actions públicas), `Rentals` (contrato, caução registada no check-out, total apurado, por Actions públicas e eventos), `Pricing` (moedas e casas decimais), `Identity`, `Audit`. Será usado por `Billing` (documentos fiscais dos pagamentos) e `Reporting`.
 - **Dúvidas em aberto:** todas as propostas aprovadas pelo product owner em 2026-12-18; a menção do comprovativo (Y1) ainda deve ser confirmada com o consultor fiscal antes de entrar em produção
     - ✅ Y1 - **Documento entregue ao cliente:** em Angola, o recibo e a factura-recibo são documentos fiscais que só podem sair de software certificado (ADR 007, skill `agt-invoicing`), e o Billing ainda não existe. Proposta: nesta fase o Payments regista os movimentos e imprime um **comprovativo interno de pagamento**, com a menção «Documento interno. Não serve de recibo nem de factura.»; o documento fiscal fica para o Billing, que lerá os pagamentos registados. A confirmar também com o consultor fiscal.
@@ -86,12 +86,15 @@ Estados do movimento: `valid` → `voided` (anulação no próprio dia). Não h�
 
 ## 7. Modelo de dados
 
-| Tabela              | Colunas principais                                                                                                                                                                                                                                                               | Índices                                                                                                                                            | Relações                                                               |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `payment_entries`   | id, **branch_id**, number, type (payment/refund/deposit_in/deposit_out/deposit_applied), status (valid/voided), customer_id, contract_id?, reservation_id?, method?, amount (> 0), currency, reference?, notes?, received_at, created_by, voided_at/by?, void_reason?, datetimes | unique(number); (contract_id, status); (reservation_id, status); (customer_id, status); (branch_id, received_at); (branch_id, method, received_at) | branches, customers, rental_contracts, reservations, currencies, users |
-| `payment_sequences` | branch_id, year, last_number                                                                                                                                                                                                                                                     | primary(branch_id, year)                                                                                                                           | branches                                                               |
+| Tabela              | Colunas principais                                                                                                                                                                                                                                                                           | Índices                                                                                                                                            | Relações                                                               |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `payment_accounts`  | id, **branch_id**, return_branch_id? (contratos: devolução prevista ou real), customer_id, kind (contract/reservation/penalty), contract_id? (único), reservation_id?, number (do documento), currency, amount (valor devido), final, paid, applied, deposit_held, balance, datetimes        | unique(contract_id); unique(kind, reservation_id); (customer_id, final); (branch_id, final, balance); (return_branch_id, final, balance)           | branches ×2, customers, rental_contracts, reservations, currencies     |
+| `payment_entries`   | id, **branch_id**, account_id, number, type (payment/refund/deposit_in/deposit_out/deposit_applied), status (valid/voided), customer_id, contract_id?, reservation_id?, method?, amount (> 0), currency, reference?, notes?, received_at, created_by, voided_at/by?, void_reason?, datetimes | unique(number); (contract_id, status); (reservation_id, status); (customer_id, status); (branch_id, received_at); (branch_id, method, received_at) | branches, customers, rental_contracts, reservations, currencies, users |
+| `payment_sequences` | branch_id, year, last_number                                                                                                                                                                                                                                                                 | primary(branch_id, year)                                                                                                                           | branches                                                               |
 
-- O saldo não se guarda: calcula-se por agregação (RN-04, RN-05).
+- Uma conta por documento. O valor devido vem dos eventos de Rentals (`RentalAmountDue`: total previsto no check-out e no prolongamento, total apurado no check-in e na avaliação, `final` no fecho) e de Reservations (`ReservationEnded`: penalização). O pré-pagamento abre a conta da reserva; no check-out essa conta passa a ser a do contrato (RN-06), sem copiar movimentos. Uma penalização noutra moeda fica numa conta `penalty` própria (Y7).
+- Os totais (`paid`, `applied`, `deposit_held`, `balance`) nunca se escrevem à mão: são recalculados a partir dos movimentos válidos sempre que um muda, com a conta bloqueada (RN-04, RN-05, ADR 003).
+- A caução recebida vem do evento `RentalCheckedOut`, com a forma e a referência do check-out. As formas de caução do contrato passam a ser as de Y6 e a referência é obrigatória excepto em numerário (RN-09).
 - `deposit_applied` abate o contrato e consome a caução, sem dinheiro a entrar.
 - Pré-pagamento transferido (RN-06): os movimentos da reserva passam a contar no contrato pela ligação `reservation_id` do contrato (não se duplicam movimentos).
 - CHECKs: tipo e estado válidos; `amount > 0`; pelo menos um de `contract_id` ou `reservation_id`; tipos de caução só com `contract_id`; anulado com motivo, autor e data; método obrigatório excepto em `deposit_applied`.
@@ -146,27 +149,27 @@ A Central de Reservas não regista pagamentos nesta fase (proposta; o pré-pagam
 
 ## 12. Critérios de aceitação
 
-- [ ] CA-01 - Dado um contrato fechado com total 100.000 e pré-pagamento de 30.000 na reserva, quando se abre o contrato, então o saldo é 70.000.
-- [ ] CA-02 - Dado um check-out com caução de 50.000 em cartão, então existe o movimento «caução recebida» de 50.000 com a referência do contrato.
-- [ ] CA-03 - Dado saldo 70.000 e caução 50.000, quando se usa a caução, então o saldo fica 20.000 e a caução disponível 0; usar mais do que o saldo ou do que a caução é recusado.
-- [ ] CA-04 - Dado saldo 20.000 e caução 50.000, quando se usa 20.000 e se devolve 30.000, então saldo 0 e caução disponível 0.
-- [ ] CA-05 - Dados dois pedidos simultâneos a devolver 50.000 da mesma caução, então só um passa.
-- [ ] CA-06 - Dado um Agente de Balcão, quando tenta reembolsar ou anular, então é recusado; o gestor consegue com motivo.
-- [ ] CA-07 - Dado um movimento de ontem, quando se tenta anular, então é recusado.
-- [ ] CA-08 - Dada uma reserva cancelada com penalização 10.000 e pré-pagamento 30.000, então a dívida da penalização é 0 e o crédito do cliente é 20.000.
-- [ ] CA-09 - Dado um cliente com dívida noutra delegação, quando se faz o check-out, então aparece o aviso com o total, sem detalhes da outra delegação.
-- [ ] CA-10 - Dado um Agente de Balcão da delegação A, quando abre um movimento da delegação B, então recebe 404.
-- [ ] CA-11 - O comprovativo impresso tem a menção de documento interno e não fiscal.
-- [ ] CA-12 - Dada a lista diária, então os totais por forma e moeda batem com a soma dos movimentos válidos.
+- [x] CA-01 - Dado um contrato fechado com total 100.000 e pré-pagamento de 30.000 na reserva, quando se abre o contrato, então o saldo é 70.000.
+- [x] CA-02 - Dado um check-out com caução de 50.000 em cartão, então existe o movimento «caução recebida» de 50.000 com a referência do contrato.
+- [x] CA-03 - Dado saldo 70.000 e caução 50.000, quando se usa a caução, então o saldo fica 20.000 e a caução disponível 0; usar mais do que o saldo ou do que a caução é recusado.
+- [x] CA-04 - Dado saldo 20.000 e caução 50.000, quando se usa 20.000 e se devolve 30.000, então saldo 0 e caução disponível 0.
+- [x] CA-05 - Dados dois pedidos simultâneos a devolver 50.000 da mesma caução, então só um passa.
+- [x] CA-06 - Dado um Agente de Balcão, quando tenta reembolsar ou anular, então é recusado; o gestor consegue com motivo.
+- [x] CA-07 - Dado um movimento de ontem, quando se tenta anular, então é recusado.
+- [x] CA-08 - Dada uma reserva cancelada com penalização 10.000 e pré-pagamento 30.000, então a dívida da penalização é 0 e o crédito do cliente é 20.000.
+- [x] CA-09 - Dado um cliente com dívida noutra delegação, quando se faz o check-out, então aparece o aviso com o total, sem detalhes da outra delegação.
+- [x] CA-10 - Dado um Agente de Balcão da delegação A, quando abre um movimento da delegação B, então recebe 404.
+- [x] CA-11 - O comprovativo impresso tem a menção de documento interno e não fiscal.
+- [x] CA-12 - Dada a lista diária, então os totais por forma e moeda batem com a soma dos movimentos válidos.
 
 ## 13. Casos de teste
 
-| ID   | Tipo    | Cenário                                                                       | Resultado esperado         |
-| ---- | ------- | ----------------------------------------------------------------------------- | -------------------------- |
-| T-01 | unit    | Cálculo de saldos (contrato, reserva, cliente) e caução                       | CA-01, CA-03, CA-04, CA-08 |
-| T-02 | feature | Evento de check-out cria a caução recebida                                    | CA-02                      |
-| T-03 | feature | Concorrência na devolução e na utilização da caução (bloqueio e corrida real) | CA-05                      |
-| T-04 | feature | Permissões e isolamento por delegação                                         | CA-06, CA-10               |
-| T-05 | feature | Anulação no próprio dia e noutro dia                                          | CA-07                      |
-| T-06 | feature | Aviso de dívida no check-out                                                  | CA-09                      |
-| T-07 | feature | Comprovativo e lista diária                                                   | CA-11, CA-12               |
+| ID   | Tipo    | Cenário                                                                        | Resultado esperado         |
+| ---- | ------- | ------------------------------------------------------------------------------ | -------------------------- |
+| T-01 | unit    | Cálculo de saldos (contrato, reserva, cliente) e caução                        | CA-01, CA-03, CA-04, CA-08 |
+| T-02 | feature | Evento de check-out cria a caução recebida                                     | CA-02                      |
+| T-03 | feature | Concorrência na devolução da caução (conta bloqueada; segundo pedido recusado) | CA-05                      |
+| T-04 | feature | Permissões e isolamento por delegação                                          | CA-06, CA-10               |
+| T-05 | feature | Anulação no próprio dia e noutro dia                                           | CA-07                      |
+| T-06 | feature | Aviso de dívida no check-out                                                   | CA-09                      |
+| T-07 | feature | Comprovativo e lista diária                                                    | CA-11, CA-12               |

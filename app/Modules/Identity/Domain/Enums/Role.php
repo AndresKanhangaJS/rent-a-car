@@ -82,14 +82,22 @@ enum Role: string
         ];
         $rentalsManager = [...$rentalsDesk, Permission::RentalsSwap, Permission::RentalsApprove, Permission::RentalsSettingsManage];
 
+        // Spec Pagamentos §9 (Y8, Y9).
+        $paymentsDesk = [Permission::PaymentsView, Permission::PaymentsCreate];
+        $paymentsManager = [...$paymentsDesk, Permission::PaymentsRefund, Permission::PaymentsVoid];
+
         return match ($this) {
             self::SystemAdministrator => Permission::cases(),
             self::Management => [
                 Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq, ...$reservationsDesk,
                 Permission::ReservationsSettingsManage, Permission::ReservationsDiscountLimitsManage,
                 ...$rentalsManager, Permission::RentalsCatalogManage,
+                Permission::PaymentsView,
             ],
-            self::Finance => [Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView, Permission::ReservationsView, Permission::RentalsView],
+            self::Finance => [
+                Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView, Permission::ReservationsView, Permission::RentalsView,
+                ...$paymentsManager,
+            ],
             self::Auditor => [
                 Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
                 Permission::VehiclesView, Permission::TransfersView,
@@ -97,6 +105,7 @@ enum Role: string
                 Permission::PricingView,
                 Permission::ReservationsView,
                 Permission::RentalsView,
+                Permission::PaymentsView,
             ],
             self::BranchManager => [
                 Permission::BranchesView, Permission::UsersView,
@@ -107,6 +116,7 @@ enum Role: string
                 Permission::PricingView, Permission::PricingManage, Permission::PricingAgreementsManage, Permission::PricingImport,
                 ...$reservationsDesk, Permission::ReservationsSettingsManage,
                 ...$rentalsManager,
+                ...$paymentsManager,
             ],
             self::CounterAgent => [
                 Permission::VehiclesView,
@@ -114,6 +124,7 @@ enum Role: string
                 Permission::PricingView,
                 ...$reservationsDesk,
                 ...$rentalsDesk,
+                ...$paymentsDesk,
             ],
             self::FleetTechnician => [
                 Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,

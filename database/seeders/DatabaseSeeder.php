@@ -147,7 +147,7 @@ class DatabaseSeeder extends Seeder
 
         [$contract] = app(CheckOutRental::class)->handle($contract, [
             'vehicle_id' => $vehicle->id, 'driver_id' => $driverId, 'out_km' => $vehicle->fresh()?->odometer_km, 'out_fuel' => 4,
-            'deposit_method' => 'card', 'checklist' => RentalChecklistItem::query()->active()->pluck('id')->mapWithKeys(fn ($id) => [$id => ['present' => true]])->all(),
+            'deposit_method' => 'card', 'deposit_reference' => 'TPA-DEMO', 'checklist' => RentalChecklistItem::query()->active()->pluck('id')->mapWithKeys(fn ($id) => [$id => ['present' => true]])->all(),
         ], $agent);
         if ($return === null) {
             return;

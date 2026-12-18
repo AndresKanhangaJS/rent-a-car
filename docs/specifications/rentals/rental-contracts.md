@@ -162,18 +162,18 @@ CHECKs: km de chegada ≥ saída; coerência estado e campos (em curso com check
 
 ## 10. Validações
 
-| Campo                       | Regras                                                                                       |
-| --------------------------- | -------------------------------------------------------------------------------------------- |
-| customer_id, driver_id      | da delegação; elegíveis (RN-02); condutor do cliente                                         |
-| additional_drivers          | lista de condutores activos do cliente, sem repetir o principal, até 5                       |
-| vehicle_id                  | RN-04; upgrade exige `upgrade_reason` (até 500)                                              |
-| expected_return_at          | posterior ao check-out; até 1100 dias (Preços P24)                                           |
-| out_km, in_km               | inteiro 0 a 2.000.000; RN-07                                                                 |
-| out_fuel, in_fuel           | enum da Frota                                                                                |
-| deposit_method, reference   | obrigatório se caução > 0; método do enum; referência até 100                                |
-| danos                       | zona e tipo de listas fixas; gravidade (ligeira, média, grave); descrição até 500; valor ≥ 0 |
-| ajustes                     | motivo obrigatório (até 500); valor dentro do limite do papel (RN-12)                        |
-| return_branch_id (check-in) | delegação activa; se diferente da prevista, aviso                                            |
+| Campo                       | Regras                                                                                                                                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| customer_id, driver_id      | da delegação; elegíveis (RN-02); condutor do cliente                                                                                         |
+| additional_drivers          | lista de condutores activos do cliente, sem repetir o principal, até 5                                                                       |
+| vehicle_id                  | RN-04; upgrade exige `upgrade_reason` (até 500)                                                                                              |
+| expected_return_at          | posterior ao check-out; até 1100 dias (Preços P24)                                                                                           |
+| out_km, in_km               | inteiro 0 a 2.000.000; RN-07                                                                                                                 |
+| out_fuel, in_fuel           | enum da Frota                                                                                                                                |
+| deposit_method, reference   | obrigatório se caução > 0; método do enum (formas de Pagamentos Y6); referência até 100, obrigatória excepto em numerário (Pagamentos RN-09) |
+| danos                       | zona e tipo de listas fixas; gravidade (ligeira, média, grave); descrição até 500; valor ≥ 0                                                 |
+| ajustes                     | motivo obrigatório (até 500); valor dentro do limite do papel (RN-12)                                                                        |
+| return_branch_id (check-in) | delegação activa; se diferente da prevista, aviso                                                                                            |
 
 ## 11. Tratamento de erros
 

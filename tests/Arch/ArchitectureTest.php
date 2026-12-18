@@ -73,3 +73,22 @@ arch('rentals uses other modules only through their public actions')
 arch('reservations does not depend on rentals internals')
     ->expect('App\\Modules\\Reservations')
     ->not->toUse('App\\Modules\\Rentals\\Domain');
+
+arch('payments domain does not depend on HTTP')
+    ->expect('App\\Modules\\Payments\\Domain')
+    ->not->toUse(['Illuminate\\Http', 'Inertia']);
+
+arch('payments actions expose a handle method')
+    ->expect('App\\Modules\\Payments\\Application\\Actions')
+    ->toHaveMethod('handle');
+
+arch('payments uses other modules only through their public actions and events')
+    ->expect('App\\Modules\\Payments')
+    ->not->toUse([
+        'App\\Modules\\Fleet\\Domain', 'App\\Modules\\Customers\\Domain', 'App\\Modules\\Pricing\\Domain',
+        'App\\Modules\\Reservations\\Domain', 'App\\Modules\\Rentals\\Domain',
+    ]);
+
+arch('other modules do not depend on payments internals')
+    ->expect(['App\\Modules\\Rentals', 'App\\Modules\\Reservations', 'App\\Modules\\Customers'])
+    ->not->toUse('App\\Modules\\Payments\\Domain');

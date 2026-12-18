@@ -6,6 +6,7 @@ import ReservationActionController from '@/actions/App/Modules/Reservations/Http
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
+import { BalancePanel } from '@/components/payments/balance-panel';
 import { StatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,6 +32,8 @@ import reservationsRoutes from '@/routes/reservations';
 import type { Option } from '@/types';
 import { statusTone } from './types';
 import type { Eligibility, Quote, ReservationStatus } from './types';
+import type { AccountSummary } from '@/pages/payments/types';
+import paymentsRoutes from '@/routes/payments';
 
 type Reservation = {
     id: number;
@@ -87,9 +90,11 @@ export default function ReservationShow({
     cancelPenalty,
     vehicles,
     history,
+    payments,
     decimals,
     can,
 }: {
+    payments: { accounts: AccountSummary[] } | null;
     reservation: Reservation;
     eligibility: Eligibility | null;
     cancelPenalty: { amount: number; currency: string } | null;
@@ -227,6 +232,21 @@ export default function ReservationShow({
                                 ))}
                             </ul>
                         </section>
+                    )}
+
+                {payments &&
+                    (payments.accounts.length > 0 ||
+                        r.status === 'confirmed') && (
+                        <BalancePanel
+                            accounts={payments.accounts}
+                            href={paymentsRoutes.reservations.show(r.id).url}
+                            decimals={decimals}
+                            emptyText={
+                                r.requires_prepayment
+                                    ? 'Pré-pagamento em falta.'
+                                    : 'Sem pagamentos registados.'
+                            }
+                        />
                     )}
 
                 <div className="grid gap-6 lg:grid-cols-3">
