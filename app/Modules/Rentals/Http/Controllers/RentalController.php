@@ -271,7 +271,7 @@ class RentalController extends Controller
             'damageOptions' => self::damageOptions(),
             'depositMethods' => DepositMethod::options(),
             // Pagamentos Y10 / CA-09: só totais, em todas as delegações; não bloqueia.
-            'customerBalance' => app(CustomerBalance::class)->handle($c->customer_id),
+            'customerBalance' => request()->user()?->hasPermissionTo(Permission::PaymentsView->value) === true ? app(CustomerBalance::class)->handle($c->customer_id) : null,
             'decimals' => $this->extras->decimals(),
         ]);
     }

@@ -87,7 +87,9 @@ enum Role: string
         $paymentsManager = [...$paymentsDesk, Permission::PaymentsRefund, Permission::PaymentsVoid];
 
         return match ($this) {
-            self::SystemAdministrator => Permission::cases(),
+            // Revisão de segurança: segregação de funções; o administrador vê pagamentos mas não mexe em dinheiro.
+            self::SystemAdministrator => array_filter(Permission::cases(),
+                fn (Permission $p) => ! in_array($p, [Permission::PaymentsCreate, Permission::PaymentsRefund, Permission::PaymentsVoid], true)),
             self::Management => [
                 Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq, ...$reservationsDesk,
                 Permission::ReservationsSettingsManage, Permission::ReservationsDiscountLimitsManage,

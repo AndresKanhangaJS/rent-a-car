@@ -9,6 +9,9 @@ use Illuminate\Support\Facades\Schema;
  * Spec Pagamentos §7. `payment_accounts` é a conta de cada documento (contrato, reserva ou penalização): o valor devido
  * vem dos eventos de Rentals e Reservations; `paid`, `applied`, `deposit_held` e `balance` são recalculados a partir dos
  * movimentos sempre que um muda, com a linha da conta bloqueada (ADR 003). `payment_entries` são imutáveis (Y9).
+ * Em `payment_entries` a ligação ao documento é sempre `account_id`; `contract_id` e `reservation_id` são cópias para
+ * consulta, sem chave estrangeira: a FK poria um bloqueio partilhado no contrato ou na reserva depois do bloqueio da
+ * conta, ao contrário da ordem do ADR 003, e daria deadlock com o check-in ou o fecho.
  * Também alarga as formas de caução do contrato (Y2, Y6).
  */
 return new class extends Migration
@@ -40,6 +43,7 @@ return new class extends Migration
             $table->index(['customer_id', 'final']);
             $table->index(['branch_id', 'final', 'balance']);
             $table->index(['return_branch_id', 'final', 'balance']);
+            $table->index(['final', 'balance', 'updated_at']);
         });
 
         Schema::create('payment_sequences', function (Blueprint $table) {
@@ -57,8 +61,8 @@ return new class extends Migration
             $table->string('type', 20);
             $table->string('status', 10)->default('valid');
             $table->foreignId('customer_id')->constrained()->restrictOnDelete();
-            $table->foreignId('contract_id')->nullable()->constrained('rental_contracts')->restrictOnDelete();
-            $table->foreignId('reservation_id')->nullable()->constrained()->restrictOnDelete();
+            $table->unsignedBigInteger('contract_id')->nullable();
+            $table->unsignedBigInteger('reservation_id')->nullable();
             $table->string('method', 20)->nullable();
             $table->bigInteger('amount');
             $table->char('currency', 3);
@@ -72,7 +76,8 @@ return new class extends Migration
             $table->string('void_reason', 500)->nullable();
             $table->timestamps();
 
-            $table->index(['account_id', 'status']);
+            $table->index(['account_id', 'status', 'type', 'amount']);
+            $table->index(['account_id', 'received_at']);
             $table->index(['contract_id', 'status']);
             $table->index(['reservation_id', 'status']);
             $table->index(['customer_id', 'status']);
@@ -84,7 +89,8 @@ return new class extends Migration
             foreach ([
                 'payment_accounts_kind_chk' => "kind in ('contract','reservation','penalty')",
                 'payment_accounts_document_chk' => "(kind = 'contract' and contract_id is not null) or (kind <> 'contract' and reservation_id is not null and contract_id is null)",
-                'payment_accounts_amount_chk' => 'amount >= 0 and deposit_held >= 0 and applied >= 0',
+                'payment_accounts_amount_chk' => 'amount >= 0 and deposit_held >= 0 and applied >= 0 and paid >= 0',
+                'payment_accounts_balance_chk' => 'balance = amount - paid - applied',
             ] as $name => $expr) {
                 DB::statement("alter table payment_accounts add constraint {$name} check ({$expr})");
             }
@@ -99,18 +105,19 @@ return new class extends Migration
             ] as $name => $expr) {
                 DB::statement("alter table payment_entries add constraint {$name} check ({$expr})");
             }
-            DB::statement('alter table rental_contracts drop check rental_contracts_deposit_chk');
-            DB::statement('alter table rental_contracts add constraint rental_contracts_deposit_chk check (deposit_method is null or deposit_method in ('.self::METHODS.'))');
+            // Um só ALTER: sem intervalo sem a regra entre retirar e voltar a pôr.
+            DB::statement('alter table rental_contracts drop check rental_contracts_deposit_chk, '
+                .'add constraint rental_contracts_deposit_chk check (deposit_method is null or deposit_method in ('.self::METHODS.'))');
         }
     }
 
     public function down(): void
     {
         if (DB::getDriverName() === 'mysql') {
-            DB::statement('alter table rental_contracts drop check rental_contracts_deposit_chk');
             DB::table('rental_contracts')->where('deposit_method', 'card_preauth')->update(['deposit_method' => 'card']);
             DB::table('rental_contracts')->where('deposit_method', 'multicaixa_express')->update(['deposit_method' => 'transfer']);
-            DB::statement("alter table rental_contracts add constraint rental_contracts_deposit_chk check (deposit_method is null or deposit_method in ('cash','card','transfer','cheque'))");
+            DB::statement('alter table rental_contracts drop check rental_contracts_deposit_chk, '
+                ."add constraint rental_contracts_deposit_chk check (deposit_method is null or deposit_method in ('cash','card','transfer','cheque'))");
         }
         Schema::dropIfExists('payment_entries');
         Schema::dropIfExists('payment_sequences');

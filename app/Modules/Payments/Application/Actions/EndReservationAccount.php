@@ -18,8 +18,12 @@ class EndReservationAccount
 
     public function handle(ReservationEnded $e): ?PaymentAccount
     {
-        $account = PaymentAccount::query()->withoutGlobalScopes()->where('kind', AccountKind::Reservation)
-            ->where('reservation_id', $e->reservationId)->lockForUpdate()->first();
+        // Sem FOR UPDATE por reservation_id (gap lock e deadlock entre cancelamentos simultâneos). A reserva já está
+        // bloqueada por quem chama antes de qualquer outra leitura, e a conta da reserva só nasce com esse bloqueio
+        // (RecordReservationPayment), por isso esta leitura vê-a; depois bloqueia-se pela chave.
+        $id = PaymentAccount::query()->withoutGlobalScopes()->where('kind', AccountKind::Reservation)
+            ->where('reservation_id', $e->reservationId)->value('id');
+        $account = $id !== null ? $this->ledger->lock((int) $id) : null;
 
         if ($account === null && $e->penalty <= 0) {
             return null;

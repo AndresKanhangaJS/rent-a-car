@@ -64,6 +64,10 @@ class Ledger
         if ($held < 0) {
             self::fail('amount', 'A caução já foi devolvida ou utilizada.');
         }
+        // Revisão de segurança: um reembolso nunca fica sem o pagamento que o suporta.
+        if ($paid < 0) {
+            self::fail('amount', 'Este pagamento já foi reembolsado. Anule primeiro o reembolso.');
+        }
 
         $account->fill(['paid' => $paid, 'applied' => $applied, 'deposit_held' => $held, 'balance' => $account->amount - $paid - $applied])->save();
 

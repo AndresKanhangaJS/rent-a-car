@@ -1,7 +1,7 @@
 # Pagamentos - Pagamentos, Cauções, Reembolsos e Valores em Dívida
 
 - **Estado:** Implementada
-- **Versão / data:** 1.1, 2026-12-18 (aprovada pelo product owner, incluindo todas as propostas Y1 a Y13; 1.1 acrescenta o modelo de dados da implementação)
+- **Versão / data:** 1.2, 2026-12-18 (aprovada pelo product owner, incluindo todas as propostas Y1 a Y13; 1.1 acrescenta o modelo de dados da implementação; 1.2 acrescenta RN-13 e RN-14 e a segregação de funções, aprovadas pelo product owner depois das revisões de segurança e de BD)
 - **Módulos:** `Payments` (novo). Depende de `Organization` (delegações), `Customers` (cliente, `CustomerDirectory`), `Reservations` (reserva, pré-pagamento, penalizações, por Actions públicas), `Rentals` (contrato, caução registada no check-out, total apurado, por Actions públicas e eventos), `Pricing` (moedas e casas decimais), `Identity`, `Audit`. Será usado por `Billing` (documentos fiscais dos pagamentos) e `Reporting`.
 - **Dúvidas em aberto:** todas as propostas aprovadas pelo product owner em 2026-12-18; a menção do comprovativo (Y1) ainda deve ser confirmada com o consultor fiscal antes de entrar em produção
     - ✅ Y1 - **Documento entregue ao cliente:** em Angola, o recibo e a factura-recibo são documentos fiscais que só podem sair de software certificado (ADR 007, skill `agt-invoicing`), e o Billing ainda não existe. Proposta: nesta fase o Payments regista os movimentos e imprime um **comprovativo interno de pagamento**, com a menção «Documento interno. Não serve de recibo nem de factura.»; o documento fiscal fica para o Billing, que lerá os pagamentos registados. A confirmar também com o consultor fiscal.
@@ -57,20 +57,22 @@ Registar todo o dinheiro que entra e sai por causa de reservas e contratos (pré
 
 ## 5. Regras de negócio
 
-| ID    | Regra                                                                                                                                                                         | Fonte       |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |
-| RN-01 | Cada movimento pertence à delegação onde foi registado e indica o documento a que se refere (contrato, reserva ou penalização de reserva) e o cliente.                        | ADR 004     |
-| RN-02 | Tipos de movimento: pagamento, reembolso, caução recebida, caução devolvida, caução utilizada.                                                                                | Y2, Y8      |
-| RN-03 | Só na moeda do documento; valor > 0.                                                                                                                                          | Y7, ADR 006 |
-| RN-04 | Saldo do contrato = total apurado (ou o total previsto da cotação enquanto não fechou) - pagamentos + reembolsos - caução utilizada - pré-pagamentos transferidos da reserva. | Y3, Y4, C16 |
-| RN-05 | Caução disponível = recebida - devolvida - utilizada; nunca negativa. A caução utilizada não pode passar o saldo do contrato.                                                 | Y2, Y3      |
-| RN-06 | Pré-pagamento da reserva passa para o contrato na conversão; em reserva cancelada ou não comparência abate primeiro a penalização e o resto fica como crédito do cliente.     | Y4, Y5      |
-| RN-07 | Movimentos são imutáveis; anulação só no próprio dia (hora de Luanda), com motivo e permissão; depois, só o movimento contrário.                                              | Y9          |
-| RN-08 | Reembolsos de pagamentos exigem `payments.refunds.create` e motivo; a devolução da caução não.                                                                                | Y8          |
-| RN-09 | Referência obrigatória excepto em numerário.                                                                                                                                  | Y6          |
-| RN-10 | O comprovativo é interno e diz-o expressamente; não substitui recibo nem factura.                                                                                             | Y1, ADR 007 |
-| RN-11 | Valores em dívida não bloqueiam automaticamente reservas nem contratos; são mostrados como aviso.                                                                             | Y10         |
-| RN-12 | Numeração `<delegação>-PG-<ano>-<sequência>` por delegação e ano.                                                                                                             | Y13         |
+| ID    | Regra                                                                                                                                                                                                    | Fonte                                          |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| RN-01 | Cada movimento pertence à delegação onde foi registado e indica o documento a que se refere (contrato, reserva ou penalização de reserva) e o cliente.                                                   | ADR 004                                        |
+| RN-02 | Tipos de movimento: pagamento, reembolso, caução recebida, caução devolvida, caução utilizada.                                                                                                           | Y2, Y8                                         |
+| RN-03 | Só na moeda do documento; valor > 0.                                                                                                                                                                     | Y7, ADR 006                                    |
+| RN-04 | Saldo do contrato = total apurado (ou o total previsto da cotação enquanto não fechou) - pagamentos + reembolsos - caução utilizada - pré-pagamentos transferidos da reserva.                            | Y3, Y4, C16                                    |
+| RN-05 | Caução disponível = recebida - devolvida - utilizada; nunca negativa. A caução utilizada não pode passar o saldo do contrato.                                                                            | Y2, Y3                                         |
+| RN-06 | Pré-pagamento da reserva passa para o contrato na conversão; em reserva cancelada ou não comparência abate primeiro a penalização e o resto fica como crédito do cliente.                                | Y4, Y5                                         |
+| RN-07 | Movimentos são imutáveis; anulação só no próprio dia (hora de Luanda), com motivo e permissão; depois, só o movimento contrário.                                                                         | Y9                                             |
+| RN-08 | Reembolsos de pagamentos exigem `payments.refunds.create` e motivo; a devolução da caução não.                                                                                                           | Y8                                             |
+| RN-09 | Referência obrigatória excepto em numerário.                                                                                                                                                             | Y6                                             |
+| RN-10 | O comprovativo é interno e diz-o expressamente; não substitui recibo nem factura.                                                                                                                        | Y1, ADR 007                                    |
+| RN-11 | Valores em dívida não bloqueiam automaticamente reservas nem contratos; são mostrados como aviso.                                                                                                        | Y10                                            |
+| RN-12 | Numeração `<delegação>-PG-<ano>-<sequência>` por delegação e ano.                                                                                                                                        | Y13                                            |
+| RN-13 | O total pago de um documento (pagamentos menos reembolsos) nunca fica negativo: reembolsa-se no máximo o crédito e o que foi pago; um pagamento já reembolsado só se anula depois de anular o reembolso. | Revisão de segurança, product owner 2026-12-18 |
+| RN-14 | A caução recebida no check-out não se anula; corrige-se com uma devolução de caução.                                                                                                                     | Revisão de segurança, product owner 2026-12-18 |
 
 ## 6. Fluxos operacionais
 
@@ -94,6 +96,8 @@ Estados do movimento: `valid` → `voided` (anulação no próprio dia). Não h�
 
 - Uma conta por documento. O valor devido vem dos eventos de Rentals (`RentalAmountDue`: total previsto no check-out e no prolongamento, total apurado no check-in e na avaliação, `final` no fecho) e de Reservations (`ReservationEnded`: penalização). O pré-pagamento abre a conta da reserva; no check-out essa conta passa a ser a do contrato (RN-06), sem copiar movimentos. Uma penalização noutra moeda fica numa conta `penalty` própria (Y7).
 - Os totais (`paid`, `applied`, `deposit_held`, `balance`) nunca se escrevem à mão: são recalculados a partir dos movimentos válidos sempre que um muda, com a conta bloqueada (RN-04, RN-05, ADR 003).
+- Em `payment_entries` a ligação ao documento é sempre `account_id` (os pré-pagamentos de uma reserva convertida continuam com `contract_id` vazio). `contract_id` e `reservation_id` são cópias para consulta, sem chave estrangeira, para não inverter a ordem de bloqueio do ADR 003. Quem ler os pagamentos de um contrato (Billing) lê-os pela conta.
+- CHECK na BD: `balance = amount - paid - applied`, `paid >= 0`, `deposit_held >= 0`.
 - A caução recebida vem do evento `RentalCheckedOut`, com a forma e a referência do check-out. As formas de caução do contrato passam a ser as de Y6 e a referência é obrigatória excepto em numerário (RN-09).
 - `deposit_applied` abate o contrato e consome a caução, sem dinheiro a entrar.
 - Pré-pagamento transferido (RN-06): os movimentos da reserva passam a contar no contrato pela ligação `reservation_id` do contrato (não se duplicam movimentos).
@@ -122,6 +126,8 @@ Estados do movimento: `valid` → `voided` (anulação no próprio dia). Não h�
 | `payments.entries.void`   | Gestor de Delegação, Financeiro                                      | delegação (Financeiro: global)                     |
 
 A Central de Reservas não regista pagamentos nesta fase (proposta; o pré-pagamento é recebido no balcão).
+
+O Administrador de Sistema só vê pagamentos (segregação de funções, product owner 2026-12-18). A Direcção não regista pagamentos, mas a caução do check-out que fizer fica registada, porque faz parte do check-out (Contratos C10).
 
 ## 10. Validações
 

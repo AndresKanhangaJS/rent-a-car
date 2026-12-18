@@ -60,7 +60,7 @@ export default function RentalCheckOut({
     customerBalance,
     decimals,
 }: {
-    customerBalance: CustomerBalance[];
+    customerBalance: CustomerBalance[] | null;
     contract: Contract;
     drivers: Option[];
     eligibility: Eligibility | null;
@@ -150,10 +150,12 @@ export default function RentalCheckOut({
                         {firstError}
                     </p>
                 )}
-                <CustomerBalanceNotice
-                    balance={customerBalance}
-                    decimals={decimals}
-                />
+                {customerBalance && (
+                    <CustomerBalanceNotice
+                        balance={customerBalance}
+                        decimals={decimals}
+                    />
+                )}
 
                 {eligibility &&
                     (eligibility.reasons.length > 0 ||

@@ -5,6 +5,7 @@ namespace App\Modules\Payments\Application\Actions;
 use App\Models\User;
 use App\Modules\Payments\Application\Ledger;
 use App\Modules\Payments\Domain\Enums\EntryStatus;
+use App\Modules\Payments\Domain\Enums\EntryType;
 use App\Modules\Payments\Domain\Models\PaymentEntry;
 use Illuminate\Support\Facades\DB;
 
@@ -21,6 +22,9 @@ class VoidEntry
 
             if ($e->status !== EntryStatus::Valid) {
                 Ledger::fail('entry', 'Este movimento já foi anulado.');
+            }
+            if ($e->type === EntryType::DepositIn) {
+                Ledger::fail('entry', 'A caução recebida no check-out não se anula. Registe uma devolução de caução.');
             }
             if ($e->created_at?->setTimezone('Africa/Luanda')->toDateString() !== now('Africa/Luanda')->toDateString()) {
                 Ledger::fail('entry', 'Só se anulam movimentos do próprio dia. Registe um reembolso.');

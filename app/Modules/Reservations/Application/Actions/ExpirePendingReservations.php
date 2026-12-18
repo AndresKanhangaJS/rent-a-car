@@ -27,7 +27,7 @@ class ExpirePendingReservations
                         event(ReservationEnded::for($r));
 
                         return 1;
-                    });
+                    }, 3);
                 }
             });
 

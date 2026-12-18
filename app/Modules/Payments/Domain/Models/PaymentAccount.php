@@ -46,6 +46,10 @@ class PaymentAccount extends Model
     {
         static::addGlobalScope(new PaymentAccountScope);
         static::deleting(fn () => throw new LogicException('As contas de pagamento nunca são eliminadas.'));
+        // Invariante (CHECK na BD): o saldo deriva sempre do valor devido e dos totais dos movimentos.
+        static::saving(function (PaymentAccount $a) {
+            $a->balance = (int) $a->amount - (int) ($a->paid ?? 0) - (int) ($a->applied ?? 0);
+        });
     }
 
     protected function casts(): array

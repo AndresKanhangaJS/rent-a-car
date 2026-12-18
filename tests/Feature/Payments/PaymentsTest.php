@@ -187,16 +187,41 @@ test('entries are voided only on the same day and are otherwise immutable', func
         ->and(fn () => $old->delete())->toThrow(LogicException::class);
 });
 
-// T-05: anular a caução recebida depois de a devolver deixaria a caução negativa.
-test('a deposit already returned cannot be voided', function () {
+// Revisão de segurança: a caução do check-out não se anula; corrige-se com uma devolução.
+test('the deposit received at check-out cannot be voided', function () {
     $ctx = rentalSetup();
     $account = contractAccount(paidContract($ctx));
-    pay($account, $ctx['agent'], 'deposit_out', $account->deposit_held);
     $depositIn = PaymentEntry::query()->withoutGlobalScopes()->where('account_id', $account->id)->where('type', 'deposit_in')->sole();
 
     expect(fn () => app(VoidEntry::class)->handle($depositIn, 'Engano', userWithRole(Role::BranchManager, [$ctx['branch']])))
-        ->toThrow(ValidationException::class, 'A caução já foi devolvida ou utilizada.');
+        ->toThrow(ValidationException::class, 'A caução recebida no check-out não se anula. Registe uma devolução de caução.');
     expect($depositIn->refresh()->status)->toBe(EntryStatus::Valid);
+});
+
+// Revisão de segurança: um pagamento reembolsado só se anula depois de anular o reembolso.
+test('a refunded payment cannot be voided before its refund', function () {
+    $ctx = rentalSetup();
+    $account = contractAccount(paidContract($ctx));
+    $manager = userWithRole(Role::BranchManager, [$ctx['branch']]);
+    $payment = pay($account, $ctx['agent'], 'payment', $account->balance + kz(5000));
+    $refund = pay($account->refresh(), $manager, 'refund', kz(5000), ['notes' => 'Pago a mais']);
+
+    expect(fn () => app(VoidEntry::class)->handle($payment, 'Engano', $manager))
+        ->toThrow(ValidationException::class, 'Este pagamento já foi reembolsado. Anule primeiro o reembolso.');
+
+    app(VoidEntry::class)->handle($refund, 'Engano', $manager);
+    app(VoidEntry::class)->handle($payment, 'Engano', $manager);
+    expect($account->refresh()->paid)->toBe(0);
+});
+
+// Revisão de segurança: segregação de funções.
+test('the system administrator sees payments but does not move money', function () {
+    $admin = userWithRole(Role::SystemAdministrator);
+
+    expect($admin->hasPermissionTo('payments.entries.view'))->toBeTrue()
+        ->and($admin->hasPermissionTo('payments.entries.create'))->toBeFalse()
+        ->and($admin->hasPermissionTo('payments.refunds.create'))->toBeFalse()
+        ->and($admin->hasPermissionTo('payments.entries.void'))->toBeFalse();
 });
 
 // T-01 / CA-08 / Y5: a penalização abate o pré-pagamento; o resto fica crédito.

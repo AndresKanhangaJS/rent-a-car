@@ -78,7 +78,7 @@ class RecordEntry
             EntryType::Refund => match (true) {
                 ! $by->hasPermissionTo(Permission::PaymentsRefund->value) => Ledger::fail('type', 'Só o gestor ou o financeiro podem reembolsar.'),
                 $notes === '' => Ledger::fail('notes', 'Indique o motivo do reembolso.'),
-                $amount > $a->credit() => Ledger::fail('amount', 'O crédito do cliente neste documento é '.$money($a->credit()).'.'),
+                $amount > min($a->credit(), $a->paid) => Ledger::fail('amount', 'O valor reembolsável neste documento é '.$money(max(0, min($a->credit(), $a->paid))).'.'),
                 default => null,
             },
             default => null,

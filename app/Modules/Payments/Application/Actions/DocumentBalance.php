@@ -15,12 +15,13 @@ class DocumentBalance
 
     /**
      * Contas de uma reserva (a da reserva e, se a penalização for noutra moeda, a da penalização; depois de convertida, a do contrato).
+     * Só as visíveis ao utilizador autenticado: a conta do contrato pode ser de uma delegação que ele não vê.
      *
      * @return list<array<string, mixed>>
      */
     public function forReservation(int $reservationId): array
     {
-        return array_values(PaymentAccount::query()->withoutGlobalScopes()->where('reservation_id', $reservationId)->orderBy('id')->get()
+        return array_values(PaymentAccount::query()->where('reservation_id', $reservationId)->orderBy('id')->get()
             ->map(fn (PaymentAccount $a) => $a->summary())->all());
     }
 }
