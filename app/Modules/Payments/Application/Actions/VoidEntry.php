@@ -3,6 +3,7 @@
 namespace App\Modules\Payments\Application\Actions;
 
 use App\Models\User;
+use App\Modules\Payments\Application\Events\PaymentEntryVoided;
 use App\Modules\Payments\Application\Ledger;
 use App\Modules\Payments\Domain\Enums\EntryStatus;
 use App\Modules\Payments\Domain\Enums\EntryType;
@@ -32,6 +33,7 @@ class VoidEntry
 
             $e->fill(['status' => EntryStatus::Voided, 'voided_at' => now(), 'voided_by' => $by->id, 'void_reason' => trim($reason)])->save();
             $this->ledger->refresh($account);
+            event(new PaymentEntryVoided($e->id, $e->number, trim($reason), $by->id));
 
             activity('payments')->event('voided')->causedBy($by)->performedOn($e)
                 ->withProperties(['amount' => $e->amount, 'currency' => $e->currency, 'reason' => trim($reason)])->log("Movimento {$e->number} anulado");

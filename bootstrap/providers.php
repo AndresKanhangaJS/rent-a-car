@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Audit\AuditServiceProvider;
+use App\Modules\Billing\BillingServiceProvider;
 use App\Modules\Customers\CustomersServiceProvider;
 use App\Modules\Fleet\FleetServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
@@ -29,4 +30,5 @@ return [
     ReservationsServiceProvider::class,
     RentalsServiceProvider::class,
     PaymentsServiceProvider::class,
+    BillingServiceProvider::class, // depois de Payments (ordem dos listeners)
 ];

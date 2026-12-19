@@ -3,6 +3,7 @@
 namespace App\Modules\Payments\Application;
 
 use App\Models\User;
+use App\Modules\Payments\Application\Events\PaymentEntryRecorded;
 use App\Modules\Payments\Domain\Enums\EntryStatus;
 use App\Modules\Payments\Domain\Enums\EntryType;
 use App\Modules\Payments\Domain\Enums\PaymentMethod;
@@ -47,6 +48,7 @@ class Ledger
             'received_at' => $data['received_at'] ?? now(), 'created_by' => $by instanceof User ? $by->id : $by,
         ]);
         $this->refresh($account);
+        event(PaymentEntryRecorded::for($entry, $account));
 
         return $entry;
     }

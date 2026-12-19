@@ -3,6 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Modules\Billing\Application\Actions\OpenSeries;
+use App\Modules\Billing\Application\Actions\SaveIssuer;
+use App\Modules\Billing\Domain\Enums\DocumentType;
 use App\Modules\Customers\Domain\Models\Customer;
 use App\Modules\Customers\Domain\Models\CustomerBlockReason;
 use App\Modules\Customers\Domain\Models\Driver;
@@ -35,6 +38,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -69,6 +73,7 @@ class DatabaseSeeder extends Seeder
             ['balcao@rentacar.test', 'Agente Balcão', Role::CounterAgent, [$benguela->id, $lubango->id]],
             ['frota@rentacar.test', 'Técnico Frota', Role::FleetTechnician, [$hq->id]],
             ['central@rentacar.test', 'Central de Reservas', Role::ReservationsAgent, []],
+            ['financeiro@rentacar.test', 'Financeiro Demo', Role::Finance, []],
         ];
 
         foreach ($users as [$email, $name, $role, $branches]) {
@@ -81,7 +86,30 @@ class DatabaseSeeder extends Seeder
         $this->seedCustomers([$hq, $benguela, $lubango]);
         $this->seedPricing([$hq, $benguela, $lubango]);
         $this->seedReservations([$hq, $benguela, $lubango]);
+        $this->seedBilling([$hq, $benguela, $lubango]);
         $this->seedRentals([$hq, $benguela, $lubango]);
+    }
+
+    /**
+     * Facturação em homologação (ADR 007): chave de assinatura local, emitente fictício e séries FT, RC e NC do ano em
+     * cada delegação, para os contratos fechados do seed saírem facturados com a menção de teste.
+     *
+     * @param  list<Branch>  $branches
+     */
+    private function seedBilling(array $branches): void
+    {
+        Artisan::call('billing:generate-key');
+        $finance = User::query()->where('email', 'financeiro@rentacar.test')->firstOrFail();
+        app(SaveIssuer::class)->handle([
+            'nif' => '0000000000', 'name' => 'Rent-a-Car Demo, Lda', 'address' => 'Rua Fictícia, 1', 'city' => 'Luanda', 'province' => 'Luanda',
+            'country' => 'AO', 'vat_regime' => 'Regime geral', 'software_name' => 'Rent-a-Car', 'software_version' => '0.7', 'certificate_number' => null,
+        ], $finance);
+        $year = (int) now('Africa/Luanda')->format('Y');
+        foreach ($branches as $branch) {
+            foreach (DocumentType::cases() as $type) {
+                app(OpenSeries::class)->handle($branch->id, $type, $year, $finance);
+            }
+        }
     }
 
     /**

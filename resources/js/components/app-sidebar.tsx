@@ -16,6 +16,8 @@ import {
     Receipt,
     OctagonX,
     FileText,
+    FileWarning,
+    ListOrdered,
     FileUp,
     HandCoins,
     Wallet,
@@ -49,6 +51,7 @@ import reservations from '@/routes/reservations';
 import fleet from '@/routes/fleet';
 import imports from '@/routes/imports';
 import payments from '@/routes/payments';
+import billing from '@/routes/billing';
 import type { NavItem } from '@/types';
 
 type GuardedNavItem = NavItem & { permission?: string | string[] };
@@ -108,6 +111,33 @@ const paymentNavItems: GuardedNavItem[] = [
         href: payments.debts(),
         icon: HandCoins,
         permission: 'payments.entries.view',
+    },
+];
+
+const billingNavItems: GuardedNavItem[] = [
+    {
+        title: 'Documentos',
+        href: billing.index(),
+        icon: Receipt,
+        permission: 'billing.documents.view',
+    },
+    {
+        title: 'A facturar manualmente',
+        href: billing.pending(),
+        icon: FileWarning,
+        permission: 'billing.documents.view',
+    },
+    {
+        title: 'Séries',
+        href: billing.series.index(),
+        icon: ListOrdered,
+        permission: 'billing.series.manage',
+    },
+    {
+        title: 'Configuração',
+        href: billing.settings(),
+        icon: Settings2,
+        permission: 'billing.settings.manage',
     },
 ];
 
@@ -254,6 +284,7 @@ export function AppSidebar() {
     const reservationItems = visible(reservationNavItems);
     const rentalItems = visible(rentalNavItems);
     const paymentItems = visible(paymentNavItems);
+    const billingItems = visible(billingNavItems);
     const customerItems = visible(customerNavItems);
     const pricingItems = visible(pricingNavItems);
     const fleetItems = visible(fleetNavItems);
@@ -283,6 +314,9 @@ export function AppSidebar() {
                 )}
                 {paymentItems.length > 0 && (
                     <NavMain label="Pagamentos" items={paymentItems} />
+                )}
+                {billingItems.length > 0 && (
+                    <NavMain label="Facturação" items={billingItems} />
                 )}
                 {customerItems.length > 0 && (
                     <NavMain label="Clientes" items={customerItems} />

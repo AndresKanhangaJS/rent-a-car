@@ -86,19 +86,26 @@ enum Role: string
         $paymentsDesk = [Permission::PaymentsView, Permission::PaymentsCreate];
         $paymentsManager = [...$paymentsDesk, Permission::PaymentsRefund, Permission::PaymentsVoid];
 
+        // Spec Facturação §9 (F11): o administrador de sistema não emite nem corrige documentos.
+        $billingDesk = [Permission::BillingView, Permission::BillingIssue];
+        $billingManager = [...$billingDesk, Permission::BillingCreditNotes, Permission::BillingCancel];
+        $billingWrite = [Permission::BillingIssue, Permission::BillingCreditNotes, Permission::BillingCancel, Permission::BillingAgtManage, Permission::BillingSeriesManage, Permission::BillingSettingsManage];
+
         return match ($this) {
             // Revisão de segurança: segregação de funções; o administrador vê pagamentos mas não mexe em dinheiro.
-            self::SystemAdministrator => array_filter(Permission::cases(),
-                fn (Permission $p) => ! in_array($p, [Permission::PaymentsCreate, Permission::PaymentsRefund, Permission::PaymentsVoid], true)),
+            self::SystemAdministrator => array_values(array_filter(Permission::cases(),
+                fn (Permission $p) => ! in_array($p, [Permission::PaymentsCreate, Permission::PaymentsRefund, Permission::PaymentsVoid, ...$billingWrite], true))),
             self::Management => [
                 Permission::BranchesView, ...$fleetHq, ...$customersHq, ...$pricingHq, ...$reservationsDesk,
                 Permission::ReservationsSettingsManage, Permission::ReservationsDiscountLimitsManage,
                 ...$rentalsManager, Permission::RentalsCatalogManage,
                 Permission::PaymentsView,
+                Permission::BillingView,
             ],
             self::Finance => [
                 Permission::VehiclesView, Permission::CustomersView, Permission::CustomersUpdateFiscal, Permission::PricingView, Permission::ReservationsView, Permission::RentalsView,
                 ...$paymentsManager,
+                ...$billingManager, Permission::BillingAgtManage, Permission::BillingSeriesManage, Permission::BillingSettingsManage, Permission::BillingSaftExport,
             ],
             self::Auditor => [
                 Permission::BranchesView, Permission::UsersView, Permission::RolesView, Permission::AuditView,
@@ -108,6 +115,7 @@ enum Role: string
                 Permission::ReservationsView,
                 Permission::RentalsView,
                 Permission::PaymentsView,
+                Permission::BillingView, Permission::BillingSaftExport,
             ],
             self::BranchManager => [
                 Permission::BranchesView, Permission::UsersView,
@@ -119,6 +127,7 @@ enum Role: string
                 ...$reservationsDesk, Permission::ReservationsSettingsManage,
                 ...$rentalsManager,
                 ...$paymentsManager,
+                ...$billingManager,
             ],
             self::CounterAgent => [
                 Permission::VehiclesView,
@@ -127,6 +136,7 @@ enum Role: string
                 ...$reservationsDesk,
                 ...$rentalsDesk,
                 ...$paymentsDesk,
+                ...$billingDesk,
             ],
             self::FleetTechnician => [
                 Permission::VehiclesView, Permission::VehiclesCreate, Permission::VehiclesUpdate,
@@ -139,6 +149,7 @@ enum Role: string
                 Permission::PricingView,
                 ...$reservationsDesk,
                 Permission::RentalsView,
+                Permission::BillingView,
             ],
         };
     }

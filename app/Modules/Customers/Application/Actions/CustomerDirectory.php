@@ -103,6 +103,25 @@ class CustomerDirectory
     }
 
     /**
+     * Dados fiscais actuais (Billing copia-os para o documento no momento da emissão, Facturação RN-03).
+     *
+     * @return array{id: int, type: string, name: string, nif: string|null, address: string|null}|null
+     */
+    public function fiscalProfile(int $id): ?array
+    {
+        $c = Customer::query()->withoutGlobalScopes()->find($id, ['id', 'type', 'name', 'nif', 'address', 'city', 'province', 'country']);
+        if ($c === null) {
+            return null;
+        }
+        $address = implode(', ', array_filter([$c->address, $c->city, $c->province, $c->country], fn ($v) => is_string($v) && trim($v) !== ''));
+
+        return [
+            'id' => $c->id, 'type' => $c->type->value, 'name' => $c->name,
+            'nif' => is_string($c->nif) && trim($c->nif) !== '' ? trim($c->nif) : null, 'address' => $address !== '' ? $address : null,
+        ];
+    }
+
+    /**
      * @return array{id: int, branch_id: int, name: string, type: string, status: string}
      */
     private static function row(Customer $c): array

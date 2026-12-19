@@ -70,6 +70,15 @@ enum Permission: string
     case PaymentsRefund = 'payments.refunds.create';
     case PaymentsVoid = 'payments.entries.void';
 
+    case BillingView = 'billing.documents.view';
+    case BillingIssue = 'billing.documents.issue';
+    case BillingCreditNotes = 'billing.credit_notes.create';
+    case BillingCancel = 'billing.documents.cancel';
+    case BillingAgtManage = 'billing.agt.manage';
+    case BillingSeriesManage = 'billing.series.manage';
+    case BillingSettingsManage = 'billing.settings.manage';
+    case BillingSaftExport = 'billing.saft.export';
+
     public function label(): string
     {
         return match ($this) {
@@ -128,6 +137,14 @@ enum Permission: string
             self::PaymentsCreate => 'Registar pagamentos e cauções',
             self::PaymentsRefund => 'Reembolsar pagamentos',
             self::PaymentsVoid => 'Anular movimentos do próprio dia',
+            self::BillingView => 'Ver documentos fiscais',
+            self::BillingIssue => 'Emitir documentos pendentes',
+            self::BillingCreditNotes => 'Emitir notas de crédito',
+            self::BillingCancel => 'Anular facturas e notas de crédito',
+            self::BillingAgtManage => 'Acompanhar a comunicação à AGT',
+            self::BillingSeriesManage => 'Gerir séries de documentos',
+            self::BillingSettingsManage => 'Configurar o emitente e as isenções',
+            self::BillingSaftExport => 'Exportar SAF-T (AO)',
         };
     }
 
