@@ -7,10 +7,12 @@ use App\Modules\Customers\Domain\Models\Customer;
 use App\Modules\Customers\Domain\Models\CustomerBlockReason;
 use App\Modules\Customers\Domain\Models\Driver;
 use App\Modules\Fleet\Application\Actions\RegisterVehicle;
+use App\Modules\Fleet\Domain\Enums\SystemStatus;
 use App\Modules\Fleet\Domain\Models\Vehicle;
 use App\Modules\Fleet\Domain\Models\VehicleCategory;
 use App\Modules\Fleet\Domain\Models\VehicleMake;
 use App\Modules\Fleet\Domain\Models\VehicleModel;
+use App\Modules\Fleet\Domain\Models\VehicleStatus;
 use App\Modules\Identity\Domain\Enums\Role;
 use App\Modules\Organization\Domain\Enums\Province;
 use App\Modules\Organization\Domain\Models\Branch;
@@ -20,10 +22,20 @@ use App\Modules\Pricing\Domain\Models\RatePlan;
 use App\Modules\Pricing\Domain\Models\RatePlanItem;
 use App\Modules\Pricing\Domain\Models\Season;
 use App\Modules\Pricing\Domain\Models\TaxRate;
+use App\Modules\Rentals\Application\Actions\CheckInRental;
+use App\Modules\Rentals\Application\Actions\CheckOutRental;
+use App\Modules\Rentals\Application\Actions\CloseRental;
+use App\Modules\Rentals\Application\Actions\OpenRental;
+use App\Modules\Rentals\Domain\Models\BranchFuelRate;
+use App\Modules\Rentals\Domain\Models\BranchRentalSettings;
+use App\Modules\Rentals\Domain\Models\RentalChecklistItem;
 use App\Modules\Reservations\Application\Actions\SaveReservation;
 use App\Modules\Reservations\Domain\Models\BranchReservationSettings;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Dados de DEMONSTRAÇÃO para desenvolvimento. Nunca executar em produção.
@@ -69,6 +81,93 @@ class DatabaseSeeder extends Seeder
         $this->seedCustomers([$hq, $benguela, $lubango]);
         $this->seedPricing([$hq, $benguela, $lubango]);
         $this->seedReservations([$hq, $benguela, $lubango]);
+        $this->seedRentals([$hq, $benguela, $lubango]);
+    }
+
+    /**
+     * Contratos de demonstração em todos os estados (aberto, em curso, atrasado, devolvido por avaliar, fechado), pelas
+     * Actions e com o relógio recuado para os que começaram no passado. Valores de combustível e referências fictícios.
+     * Se uma viatura escolhida já não estiver livre (reservas aleatórias), esse contrato é ignorado.
+     *
+     * @param  list<Branch>  $branches
+     */
+    private function seedRentals(array $branches): void
+    {
+        $users = User::query()->whereIn('email', ['admin@rentacar.test', 'balcao@rentacar.test', 'gestor@rentacar.test', 'direccao@rentacar.test'])->get()->keyBy('email');
+        $available = VehicleStatus::system(SystemStatus::Available)->id;
+
+        foreach (RentalChecklistItem::query()->orderBy('sort_order')->get() as $i => $item) {
+            $item->update(['reference_amount' => [15_000, 25_000, 8_000, 5_000, 50_000, 10_000][$i % 6] * 100, 'currency' => 'AOA']);
+        }
+
+        foreach ($branches as $branch) {
+            BranchRentalSettings::query()->create(['branch_id' => $branch->id, 'fuel_currency' => 'AOA']);
+            foreach (VehicleCategory::query()->orderBy('id')->pluck('id') as $i => $categoryId) {
+                BranchFuelRate::query()->create(['branch_id' => $branch->id, 'category_id' => $categoryId, 'quarter_amount' => (7_500 + 2_500 * $i) * 100, 'currency' => 'AOA']);
+            }
+
+            $agent = $branch->code === 'LDA-SEDE' ? $users['admin@rentacar.test'] : $users['balcao@rentacar.test'];
+            $manager = $branch->code === 'BGL-01' ? $users['gestor@rentacar.test'] : $users['direccao@rentacar.test'];
+            $vehicles = Vehicle::query()->where('branch_id', $branch->id)->where('status_id', $available)->orderBy('id')->get();
+            $customers = Customer::query()->where('branch_id', $branch->id)->where('type', 'individual')->orderByDesc('id')->limit(5)->get();
+
+            // [dias desde a entrega (null = só aberto), duração em dias, devolução: null | 'pending' | 'closed']
+            $plans = [[null, 3, null], [0, 2, null], [4, 3, null], [5, 3, 'pending'], [8, 4, 'closed']];
+            foreach ($plans as $n => [$daysAgo, $days, $return]) {
+                $vehicle = $vehicles[$n] ?? null;
+                $customer = $customers[$n] ?? null;
+                if ($vehicle === null || $customer === null) {
+                    continue;
+                }
+
+                try {
+                    $this->seedContract($branch, $vehicle, $customer, $agent, $manager, $daysAgo, $days, $return);
+                } catch (ValidationException $e) {
+                    $this->command?->warn("Contrato de demonstração ignorado em {$branch->code}: ".collect($e->errors())->flatten()->first());
+                } finally {
+                    Carbon::setTestNow();
+                }
+            }
+        }
+    }
+
+    private function seedContract(Branch $branch, Vehicle $vehicle, Customer $customer, User $agent, User $manager, ?int $daysAgo, int $days, ?string $return): void
+    {
+        $start = CarbonImmutable::now()->subDays($daysAgo ?? 0)->subHours($return === null ? 0 : 2);
+        Carbon::setTestNow($start);
+
+        $driverId = Driver::query()->where('customer_id', $customer->id)->where('is_primary', true)->value('id');
+        [$contract] = app(OpenRental::class)->handle([
+            'branch_id' => $branch->id, 'customer_id' => $customer->id, 'driver_id' => $driverId, 'vehicle_id' => $vehicle->id,
+            'return_branch_id' => $branch->id, 'expected_return_at' => $start->addDays($days), 'extras' => [],
+        ], $agent);
+        if ($daysAgo === null) {
+            return;
+        }
+
+        [$contract] = app(CheckOutRental::class)->handle($contract, [
+            'vehicle_id' => $vehicle->id, 'driver_id' => $driverId, 'out_km' => $vehicle->fresh()?->odometer_km, 'out_fuel' => 4,
+            'deposit_method' => 'card', 'deposit_reference' => 'TPA-DEMO', 'checklist' => RentalChecklistItem::query()->active()->pluck('id')->mapWithKeys(fn ($id) => [$id => ['present' => true]])->all(),
+        ], $agent);
+        if ($return === null) {
+            return;
+        }
+
+        // Devolvido 2 h depois do previsto, com combustível em falta, um dano novo e um item em falta acima da referência.
+        Carbon::setTestNow($start->addDays($days)->addHours(2));
+        $items = RentalChecklistItem::query()->active()->orderBy('sort_order')->pluck('id');
+        [$contract] = app(CheckInRental::class)->handle($contract, [
+            'returned_at' => null, 'actual_return_branch_id' => $branch->id, 'in_km' => (int) $contract->out_km + 180 * $days,
+            'in_fuel' => 2, 'vehicle_status_id' => VehicleStatus::system(SystemStatus::Available)->id, 'status_reason' => null,
+            'damages' => [['zone' => 'rear', 'type' => 'scratch', 'severity' => 'minor', 'description' => 'Risco no pára-choques']],
+            'checklist' => $items->mapWithKeys(fn ($id, $i) => [$id => $i === 2 ? ['present' => false, 'amount' => 12_000 * 100] : ['present' => true]])->all(),
+        ], $agent);
+        if ($return !== 'closed') {
+            return;
+        }
+
+        $damage = $contract->damages()->withoutGlobalScopes()->where('stage', 'in')->value('id');
+        app(CloseRental::class)->handle($contract, ['damages' => [$damage => 30_000 * 100], 'checklist' => [$items[2] => 10_000 * 100]], $manager, true);
     }
 
     /**

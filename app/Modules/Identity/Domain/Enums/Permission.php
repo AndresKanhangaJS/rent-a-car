@@ -65,6 +65,11 @@ enum Permission: string
     case RentalsSettingsManage = 'rentals.settings.manage';
     case RentalsCatalogManage = 'rentals.catalog.manage';
 
+    case PaymentsView = 'payments.entries.view';
+    case PaymentsCreate = 'payments.entries.create';
+    case PaymentsRefund = 'payments.refunds.create';
+    case PaymentsVoid = 'payments.entries.void';
+
     public function label(): string
     {
         return match ($this) {
@@ -119,6 +124,10 @@ enum Permission: string
             self::RentalsCancel => 'Cancelar contratos antes da entrega',
             self::RentalsSettingsManage => 'Configurar contratos da delegação',
             self::RentalsCatalogManage => 'Gerir condições gerais e lista de verificação',
+            self::PaymentsView => 'Ver pagamentos e valores em dívida',
+            self::PaymentsCreate => 'Registar pagamentos e cauções',
+            self::PaymentsRefund => 'Reembolsar pagamentos',
+            self::PaymentsVoid => 'Anular movimentos do próprio dia',
         };
     }
 

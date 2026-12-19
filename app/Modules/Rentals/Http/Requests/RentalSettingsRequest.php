@@ -4,8 +4,10 @@ namespace App\Modules\Rentals\Http\Requests;
 
 use App\Models\User;
 use App\Modules\Fleet\Application\Actions\RentalFleet;
+use App\Modules\Fleet\Application\Actions\ReservableFleet;
 use App\Modules\Rentals\Domain\Models\RentalContract;
 use App\Modules\Shared\Domain\Money\Amount;
+use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -39,12 +41,17 @@ class RentalSettingsRequest extends FormRequest
     public function rules(): array
     {
         $statuses = array_column(app(RentalFleet::class)->returnStatuses(), 'value');
+        $categories = array_column(app(ReservableFleet::class)->options($this->integer('branch_id'))['categories'], 'value');
 
         return [
             'branch_id' => ['required', 'integer', Rule::exists('branches', 'id')],
             'default_return_status_id' => ['nullable', Rule::in($statuses)],
             'fuel_currency' => ['required', Rule::exists('currencies', 'code')->where('is_active', true)],
-            'fuel_rates' => ['array', 'max:200'],
+            'fuel_rates' => ['array', 'max:200', function (string $attribute, mixed $value, Closure $fail) use ($categories) {
+                if (array_diff(array_map('strval', array_keys((array) $value)), $categories) !== []) {
+                    $fail('Os valores de combustível só podem ser de categorias activas.');
+                }
+            }],
             'fuel_rates.*' => ['nullable', 'integer', 'min:0', 'max:'.Amount::MAX],
         ];
     }

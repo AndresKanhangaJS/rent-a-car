@@ -5,6 +5,7 @@ use App\Modules\Customers\CustomersServiceProvider;
 use App\Modules\Fleet\FleetServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Organization\OrganizationServiceProvider;
+use App\Modules\Payments\PaymentsServiceProvider;
 use App\Modules\Pricing\PricingServiceProvider;
 use App\Modules\Rentals\RentalsServiceProvider;
 use App\Modules\Reservations\ReservationsServiceProvider;
@@ -27,4 +28,5 @@ return [
     PricingServiceProvider::class,
     ReservationsServiceProvider::class,
     RentalsServiceProvider::class,
+    PaymentsServiceProvider::class,
 ];

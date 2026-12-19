@@ -15,15 +15,17 @@ use Spatie\Activitylog\Support\LogOptions;
  * @property string $name
  * @property int $sort_order
  * @property bool $is_active
+ * @property int|null $reference_amount C27: valor de referência de um item em falta
+ * @property string|null $currency
  */
-#[Fillable(['name', 'sort_order', 'is_active'])]
+#[Fillable(['name', 'sort_order', 'is_active', 'reference_amount', 'currency'])]
 class RentalChecklistItem extends Model
 {
     use LogsActivity;
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'sort_order' => 'integer'];
+        return ['is_active' => 'boolean', 'sort_order' => 'integer', 'reference_amount' => 'integer'];
     }
 
     /** @param  Builder<self>  $query */

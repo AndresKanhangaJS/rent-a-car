@@ -150,7 +150,7 @@ test('extra kilometres are charged at the snapshot price', function () {
 test('missing fuel is charged per quarter at the category rate', function () {
     $ctx = rentalSetup();
     BranchRentalSettings::query()->create(['branch_id' => $ctx['branch']->id, 'fuel_currency' => 'AOA']);
-    BranchFuelRate::query()->create(['branch_id' => $ctx['branch']->id, 'category_id' => $ctx['category']->id, 'quarter_amount' => kz(7500)]);
+    BranchFuelRate::query()->create(['branch_id' => $ctx['branch']->id, 'category_id' => $ctx['category']->id, 'quarter_amount' => kz(7500), 'currency' => 'AOA']);
     $contract = activeFromReservation($ctx);
     $this->travel(72)->hours();
     $returned = checkInContract($ctx, $contract, 100, ['in_fuel' => 2]);
@@ -331,7 +331,7 @@ test('the full flow works over HTTP', function () {
     $this->actingAs($agent)->get(route('rentals.check-out', $contract))->assertOk();
     $this->actingAs($agent)->post(route('rentals.check-out.store', $contract), [
         'vehicle_id' => $vehicle->id, 'driver_id' => $ctx['driver']->id, 'out_km' => $vehicle->odometer_km, 'out_fuel' => 4,
-        'deposit_method' => 'card', 'damages' => [['zone' => 'rear', 'type' => 'scratch', 'severity' => 'minor']],
+        'deposit_method' => 'card', 'deposit_reference' => 'TPA-1', 'damages' => [['zone' => 'rear', 'type' => 'scratch', 'severity' => 'minor']],
     ])->assertRedirect(route('rentals.show', $contract))->assertSessionHasNoErrors();
 
     $this->actingAs($agent)->get(route('rentals.show', $contract))->assertOk();

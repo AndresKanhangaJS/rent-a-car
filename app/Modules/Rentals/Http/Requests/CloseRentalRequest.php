@@ -34,9 +34,15 @@ class CloseRentalRequest extends FormRequest
                 $damages[$id] = self::money($value, $currency);
             }
         }
+        $checklist = [];
+        foreach ((array) $this->input('checklist', []) as $id => $value) {
+            if ($value !== null && $value !== '') {
+                $checklist[$id] = self::money($value, $currency);
+            }
+        }
         $adjustments = array_map(fn ($a) => [...(array) $a, 'amount' => self::money(((array) $a)['amount'] ?? null, $currency)], array_values((array) $this->input('adjustments', [])));
 
-        $this->merge(['damages' => $damages, 'adjustments' => $adjustments, 'close' => $this->boolean('close')]);
+        $this->merge(['damages' => $damages, 'checklist' => $checklist, 'adjustments' => $adjustments, 'close' => $this->boolean('close')]);
     }
 
     /** @return array<string, mixed> */
@@ -45,6 +51,8 @@ class CloseRentalRequest extends FormRequest
         return [
             'damages' => ['array', 'max:30'],
             'damages.*' => ['integer', 'min:0', 'max:'.Amount::MAX],
+            'checklist' => ['array', 'max:50'],
+            'checklist.*' => ['integer', 'min:0', 'max:'.Amount::MAX],
             'adjustments' => ['array', 'max:10'],
             'adjustments.*.kind' => ['required', Rule::enum(AdjustmentKind::class)],
             'adjustments.*.amount' => ['required', 'integer', 'min:1', 'max:'.Amount::MAX],
@@ -56,6 +64,6 @@ class CloseRentalRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return ['damages.*' => 'valor do dano', 'adjustments.*.kind' => 'tipo de ajuste', 'adjustments.*.amount' => 'valor', 'adjustments.*.reason' => 'motivo'];
+        return ['damages.*' => 'valor do dano', 'checklist.*' => 'valor do item', 'adjustments.*.kind' => 'tipo de ajuste', 'adjustments.*.amount' => 'valor', 'adjustments.*.reason' => 'motivo'];
     }
 }

@@ -3,6 +3,7 @@
 namespace App\Modules\Reservations\Application\Actions;
 
 use App\Models\User;
+use App\Modules\Reservations\Application\Events\ReservationEnded;
 use App\Modules\Reservations\Application\ReservationRules;
 use App\Modules\Reservations\Domain\Enums\ReservationStatus;
 use App\Modules\Reservations\Domain\Models\BranchReservationSettings;
@@ -33,6 +34,7 @@ class MarkNoShow
                 'status' => ReservationStatus::NoShow, 'no_show_at' => now(), 'no_show_by' => $by->id,
                 'penalty_amount' => $penalty['amount'] ?? null, 'penalty_currency' => $penalty['currency'] ?? null,
             ])->save();
+            event(ReservationEnded::for($locked));
 
             return $locked;
         }, 3);

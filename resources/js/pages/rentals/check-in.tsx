@@ -53,14 +53,21 @@ export default function RentalCheckIn({
     checklist,
     damageOptions,
     decimals,
+    graceMinutes,
+    canBackdate,
 }: {
     contract: Contract;
     returnBranches: Option[];
     statuses: StatusOption[];
     defaultStatusId: string;
-    checklist: (Option & { out_present: boolean | null })[];
+    checklist: (Option & {
+        out_present: boolean | null;
+        reference_amount: number | null;
+    })[];
     damageOptions: DamageOptions;
     decimals: Record<string, number>;
+    graceMinutes: number;
+    canBackdate: boolean;
 }) {
     const [data, setData] = useState({
         returned_at: nowLocal(),
@@ -73,6 +80,7 @@ export default function RentalCheckIn({
         in_fuel: String(c.out_fuel),
         vehicle_status_id: defaultStatusId,
         status_reason: '',
+        return_time_reason: '',
     });
     const [damages, setDamages] = useState<DamageInput[]>([]);
     const [marks, setMarks] = useState<ChecklistInput>(() =>
@@ -91,6 +99,13 @@ export default function RentalCheckIn({
         setData((d) => ({ ...d, [key]: value }));
 
     const status = statuses.find((s) => s.value === data.vehicle_status_id);
+    // C25: recuar a hora além da tolerância pede aprovação do gestor e motivo.
+    const backdated =
+        data.returned_at !== '' &&
+        (new Date(nowLocal()).getTime() -
+            new Date(data.returned_at).getTime()) /
+            60000 >
+            graceMinutes;
     const money = (v: number | null | undefined) =>
         formatMoney(v, c.currency, decimals[c.currency] ?? 2);
     const payload = {
@@ -193,6 +208,36 @@ export default function RentalCheckIn({
                                     }
                                 />
                             </Field>
+                            {backdated && (
+                                <div className="sm:col-span-2">
+                                    {canBackdate ? (
+                                        <Field
+                                            label="Motivo da hora de devolução"
+                                            name="return_time_reason"
+                                            error={errors.return_time_reason}
+                                            hint={`A hora é mais de ${graceMinutes} min anterior a agora e fica registada com o motivo.`}
+                                        >
+                                            <Input
+                                                id="return_time_reason"
+                                                maxLength={500}
+                                                value={data.return_time_reason}
+                                                onChange={(e) =>
+                                                    set(
+                                                        'return_time_reason',
+                                                        e.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </Field>
+                                    ) : (
+                                        <p className="rounded-lg bg-warning/15 p-3 text-sm">
+                                            Uma hora mais de {graceMinutes} min
+                                            anterior a agora só pode ser
+                                            registada pelo gestor.
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                             <SimpleSelect
                                 id="actual_return_branch_id"
                                 label="Delegação de devolução"
@@ -283,6 +328,7 @@ export default function RentalCheckIn({
                                 onChange={setMarks}
                                 withAmount
                                 currency={c.currency}
+                                decimals={decimals[c.currency] ?? 2}
                             />
                             {Object.entries(errors)
                                 .filter(([k]) => k.startsWith('checklist'))

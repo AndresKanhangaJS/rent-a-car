@@ -14,6 +14,7 @@ import {
 import { useState } from 'react';
 import RentalActionController from '@/actions/App/Modules/Rentals/Http/Controllers/RentalActionController';
 import { Field } from '@/components/form-field';
+import { BalancePanel } from '@/components/payments/balance-panel';
 import { PageHeader } from '@/components/page-header';
 import {
     fuelLabel,
@@ -31,6 +32,8 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import type { AccountSummary } from '@/pages/payments/types';
+import paymentsRoutes from '@/routes/payments';
 import { Spinner } from '@/components/ui/spinner';
 import {
     formatDateTime,
@@ -71,6 +74,7 @@ type Contract = {
     out_km: number | null;
     out_fuel: number | null;
     checked_in_at: string | null;
+    return_time_reason: string | null;
     in_km: number | null;
     in_fuel: number | null;
     km_driven: number | null;
@@ -115,17 +119,22 @@ export default function RentalShow({
     options,
     maxAdjustmentBp,
     history,
+    payments,
     decimals,
     can,
 }: {
+    payments: { account: AccountSummary | null } | null;
     contract: Contract;
     damages: Damage[];
     checklist: {
+        item_id: number;
         item: string;
         stage: 'out' | 'in';
         present: boolean;
         note: string | null;
         amount: number | null;
+        status: 'accepted' | 'pending' | 'assessed' | null;
+        status_label: string | null;
     }[];
     extensions: {
         previous_return_at: string;
@@ -185,6 +194,7 @@ export default function RentalShow({
         reason: '',
     });
     const [amounts, setAmounts] = useState<Record<number, string>>({});
+    const [itemAmounts, setItemAmounts] = useState<Record<number, string>>({});
     const [newAdjustments, setNewAdjustments] = useState<Adjustment[]>([]);
 
     const currency = c.currency ?? 'AOA';
@@ -206,9 +216,10 @@ export default function RentalShow({
             onError: setErrors,
         });
 
-    const pending = damages.filter(
-        (d) => d.stage === 'in' && d.status === 'pending',
-    );
+    const pending = [
+        ...damages.filter((d) => d.stage === 'in' && d.status === 'pending'),
+        ...checklist.filter((m) => m.stage === 'in' && m.status === 'pending'),
+    ];
     const lines = c.settlement?.lines ?? c.quote?.lines ?? [];
     const swapStatus = options.returnStatuses.find(
         (s) => s.value === swap.from_status_id,
@@ -217,6 +228,7 @@ export default function RentalShow({
         errors.contract ??
         errors.vehicle ??
         errors.damages ??
+        errors.checklist ??
         errors.adjustments ??
         errors.settlement ??
         errors.category_id;
@@ -291,6 +303,27 @@ export default function RentalShow({
                     </p>
                 )}
 
+                {payments &&
+                    (payments.account !== null ||
+                        c.reservation_id !== null) && (
+                        <BalancePanel
+                            accounts={
+                                payments.account ? [payments.account] : []
+                            }
+                            href={
+                                payments.account
+                                    ? paymentsRoutes.accounts.show(
+                                          payments.account.id,
+                                      ).url
+                                    : paymentsRoutes.reservations.show(
+                                          c.reservation_id!,
+                                      ).url
+                            }
+                            decimals={decimals}
+                            emptyText="Ainda sem movimentos. O pré-pagamento da reserva e a caução passam para aqui na entrega da viatura."
+                        />
+                    )}
+
                 <div className="grid gap-6 lg:grid-cols-3">
                     <section className="rounded-xl border bg-card p-4 md:p-6">
                         <div className="mb-4 flex items-center justify-between">
@@ -359,6 +392,12 @@ export default function RentalShow({
                                         {fuelLabel(c.in_fuel)};{' '}
                                         {formatKm(c.km_driven)} percorridos
                                     </div>
+                                    {c.return_time_reason && (
+                                        <div className="text-xs text-muted-foreground">
+                                            Hora indicada pelo gestor:{' '}
+                                            {c.return_time_reason}
+                                        </div>
+                                    )}
                                 </Item>
                             )}
                             {c.reservation_id && (
@@ -601,12 +640,65 @@ export default function RentalShow({
                                         .filter((m) => !m.present)
                                         .map((m, i) => (
                                             <li key={i}>
-                                                {m.item}: em falta{' '}
-                                                {m.stage === 'out'
-                                                    ? 'na entrega'
-                                                    : 'na devolução'}
-                                                {m.amount !== null &&
-                                                    ` (${money(m.amount)})`}
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <span>
+                                                        {m.item}: em falta{' '}
+                                                        {m.stage === 'out'
+                                                            ? 'na entrega'
+                                                            : 'na devolução'}
+                                                        {m.amount !== null &&
+                                                            ` (${money(m.amount)})`}
+                                                    </span>
+                                                    {m.status_label && (
+                                                        <StatusBadge
+                                                            tone={
+                                                                m.status ===
+                                                                'pending'
+                                                                    ? 'warning'
+                                                                    : 'neutral'
+                                                            }
+                                                        >
+                                                            {m.status_label}
+                                                        </StatusBadge>
+                                                    )}
+                                                </div>
+                                                {can.approve &&
+                                                    m.stage === 'in' &&
+                                                    m.status !== null && (
+                                                        <Input
+                                                            className="mt-2"
+                                                            inputMode="decimal"
+                                                            aria-label={`Valor de ${m.item}`}
+                                                            placeholder={`Valor a cobrar (${currency})`}
+                                                            value={
+                                                                itemAmounts[
+                                                                    m.item_id
+                                                                ] ?? ''
+                                                            }
+                                                            onChange={(e) =>
+                                                                setItemAmounts(
+                                                                    (a) => ({
+                                                                        ...a,
+                                                                        [m.item_id]:
+                                                                            e
+                                                                                .target
+                                                                                .value,
+                                                                    }),
+                                                                )
+                                                            }
+                                                        />
+                                                    )}
+                                                {errors[
+                                                    `checklist.${m.item_id}`
+                                                ] && (
+                                                    <p className="text-sm text-destructive">
+                                                        {
+                                                            errors[
+                                                                `checklist.${m.item_id}`
+                                                            ]
+                                                        }
+                                                    </p>
+                                                )}
                                             </li>
                                         ))}
                                     {checklist.every((m) => m.present) && (
@@ -752,8 +844,9 @@ export default function RentalShow({
                                 )}
                                 {pending.length > 0 && !can.approve && (
                                     <p className="text-xs text-muted-foreground">
-                                        Há danos por avaliar: o gestor tem de
-                                        definir o valor antes do fecho.
+                                        Há danos ou itens em falta por avaliar:
+                                        o gestor tem de definir o valor antes do
+                                        fecho.
                                     </p>
                                 )}
                                 <div className="flex flex-wrap gap-2">
@@ -767,11 +860,13 @@ export default function RentalShow({
                                                 ).url,
                                                 {
                                                     damages: amounts,
+                                                    checklist: itemAmounts,
                                                     adjustments: newAdjustments,
                                                     close: false,
                                                 },
                                                 () => {
                                                     setAmounts({});
+                                                    setItemAmounts({});
                                                     setNewAdjustments([]);
                                                 },
                                             )
@@ -788,11 +883,13 @@ export default function RentalShow({
                                                 ).url,
                                                 {
                                                     damages: amounts,
+                                                    checklist: itemAmounts,
                                                     adjustments: newAdjustments,
                                                     close: true,
                                                 },
                                                 () => {
                                                     setAmounts({});
+                                                    setItemAmounts({});
                                                     setNewAdjustments([]);
                                                 },
                                             )

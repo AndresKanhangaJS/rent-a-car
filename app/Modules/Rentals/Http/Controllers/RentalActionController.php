@@ -10,6 +10,7 @@ use App\Modules\Rentals\Application\Actions\CheckOutRental;
 use App\Modules\Rentals\Application\Actions\CloseRental;
 use App\Modules\Rentals\Application\Actions\ExtendRental;
 use App\Modules\Rentals\Application\Actions\SwapRentalVehicle;
+use App\Modules\Rentals\Application\ChecklistCharges;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Application\RentalSettlement;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
@@ -20,6 +21,7 @@ use App\Modules\Rentals\Http\Requests\CheckOutRequest;
 use App\Modules\Rentals\Http\Requests\CloseRentalRequest;
 use App\Modules\Rentals\Http\Requests\ExtendRentalRequest;
 use App\Modules\Rentals\Http\Requests\SwapVehicleRequest;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -61,16 +63,14 @@ class RentalActionController extends Controller
     }
 
     /** Pré-visualização do apuramento no formulário de devolução (sem gravar). */
-    public function preview(CheckInRequest $request, RentalContract $contract, RentalSettlement $settlement): JsonResponse
+    public function preview(CheckInRequest $request, RentalContract $contract, RentalSettlement $settlement, ChecklistCharges $charges, CheckInRental $checkIn): JsonResponse
     {
         RentalRules::assertStatus($contract, ContractStatus::Active);
         $data = $request->validated();
-        $checklist = [];
-        foreach ($data['checklist'] ?? [] as $id => $mark) {
-            $checklist[(int) $id] = ['present' => (bool) $mark['present'], 'amount' => isset($mark['amount']) ? (int) $mark['amount'] : null];
-        }
+        $checklist = $charges->resolve($data['checklist'] ?? [], (string) $contract->currency);
 
         try {
+            $checkIn->assertReturnTime($contract, $data['returned_at'] ?? CarbonImmutable::now(), $data['return_time_reason'] ?? null, self::user($request));
             $result = $settlement->handle($contract, [
                 'in_km' => max((int) $data['in_km'], (int) $contract->out_km), 'in_fuel' => (int) $data['in_fuel'],
                 'returned_at' => $data['returned_at'] ?? now(), 'checklist' => $checklist,
@@ -85,7 +85,9 @@ class RentalActionController extends Controller
     public function close(CloseRentalRequest $request, RentalContract $contract, CloseRental $close): RedirectResponse
     {
         $data = $request->validated();
-        [$c, $warnings] = $close->handle($contract, ['damages' => $data['damages'] ?? [], 'adjustments' => $data['adjustments'] ?? []], self::user($request), (bool) $data['close']);
+        [$c, $warnings] = $close->handle($contract, [
+            'damages' => $data['damages'] ?? [], 'checklist' => $data['checklist'] ?? [], 'adjustments' => $data['adjustments'] ?? [],
+        ], self::user($request), (bool) $data['close']);
         RentalController::toast($c->status === ContractStatus::Closed ? "Contrato {$c->number} fechado." : 'Avaliação guardada.', $warnings);
 
         return back();

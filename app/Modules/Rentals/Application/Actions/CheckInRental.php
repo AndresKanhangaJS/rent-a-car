@@ -4,6 +4,10 @@ namespace App\Modules\Rentals\Application\Actions;
 
 use App\Models\User;
 use App\Modules\Fleet\Application\Actions\RentalFleet;
+use App\Modules\Identity\Domain\Enums\Permission;
+use App\Modules\Pricing\Application\Actions\SettleRental;
+use App\Modules\Rentals\Application\ChecklistCharges;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Application\RentalSettlement;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
@@ -23,7 +27,35 @@ class CheckInRental
     public function __construct(
         private readonly RentalFleet $fleet,
         private readonly RentalSettlement $settlement,
+        private readonly ChecklistCharges $checklist,
+        private readonly SettleRental $pricing,
     ) {}
+
+    /**
+     * C25: a hora de devolução só pode recuar até à tolerância de atraso sem aprovação; mais do que isso pede
+     * `rentals.contracts.approve` e motivo. Devolve o motivo a gravar (null se não recuou além da tolerância).
+     */
+    public function assertReturnTime(RentalContract $c, CarbonImmutable $returnedAt, ?string $reason, User $by): ?string
+    {
+        $now = CarbonImmutable::now();
+        if ($returnedAt->lessThan($c->checked_out_at) || $returnedAt->greaterThan($now->addMinutes(5))) {
+            RentalRules::fail('returned_at', 'A hora de devolução tem de estar entre a entrega e agora.');
+        }
+
+        $grace = $this->pricing->graceMinutes($c->branch_id);
+        if (! $returnedAt->lessThan($now->startOfMinute()->subMinutes($grace))) {
+            return null;
+        }
+        if (! $by->hasPermissionTo(Permission::RentalsApprove->value)) {
+            RentalRules::fail('returned_at', "Só o gestor pode registar uma devolução mais de {$grace} min antes da hora actual.");
+        }
+        $reason = trim((string) $reason);
+        if ($reason === '') {
+            RentalRules::fail('return_time_reason', 'Indique o motivo da hora de devolução.');
+        }
+
+        return $reason;
+    }
 
     /**
      * @param  array<string, mixed>  $data  validado (CheckInRequest)
@@ -37,9 +69,7 @@ class CheckInRental
 
             /** @var CarbonImmutable $returnedAt */
             $returnedAt = $data['returned_at'] ?? CarbonImmutable::now();
-            if ($returnedAt->lessThan($c->checked_out_at) || $returnedAt->greaterThan(now()->addMinutes(5))) {
-                RentalRules::fail('returned_at', 'A hora de devolução tem de estar entre a entrega e agora.');
-            }
+            $timeReason = $this->assertReturnTime($c, $returnedAt, $data['return_time_reason'] ?? null, $by);
 
             $returnBranchId = (int) $data['actual_return_branch_id'];
             $this->fleet->checkIn((int) $c->vehicle_id, (int) $data['in_km'], $returnBranchId, (int) $data['vehicle_status_id'], $data['status_reason'] ?? null, $by);
@@ -51,22 +81,28 @@ class CheckInRental
                     'status' => DamageStatus::Pending, 'created_by' => $by->id,
                 ]);
             }
+            $charges = $this->checklist->resolve($data['checklist'] ?? [], (string) $c->currency);
             foreach ($data['checklist'] ?? [] as $itemId => $mark) {
+                $charge = $charges[(int) $itemId];
                 RentalChecklistMark::query()->create([
                     'contract_id' => $c->id, 'item_id' => (int) $itemId, 'stage' => 'in', 'present' => (bool) $mark['present'],
-                    'note' => $mark['note'] ?? null, 'amount' => ! $mark['present'] && ($mark['amount'] ?? 0) > 0 ? (int) $mark['amount'] : null,
+                    'note' => $mark['note'] ?? null, 'amount' => $charge['amount'], 'status' => $charge['status'],
                 ]);
             }
 
             $c->fill([
-                'status' => ContractStatus::Returned, 'checked_in_at' => $returnedAt, 'checked_in_by' => $by->id,
+                'status' => ContractStatus::Returned, 'checked_in_at' => $returnedAt, 'checked_in_by' => $by->id, 'return_time_reason' => $timeReason,
                 'actual_return_branch_id' => $returnBranchId, 'in_km' => (int) $data['in_km'], 'in_fuel' => (int) $data['in_fuel'],
             ]);
             ['settlement' => $s, 'warnings' => $warnings] = $this->settlement->handle($c);
             $c->fill(['settlement' => $s, 'subtotal' => $s['subtotal'], 'tax_total' => $s['tax_total'], 'total' => $s['total']])->save();
+            event(RentalAmountDue::for($c));
 
             activity('rentals')->event('checked-in')->causedBy($by)->performedOn($c)
-                ->withProperties(['km' => (int) $data['in_km'], 'return_branch_id' => $returnBranchId])->log('Viatura devolvida');
+                ->withProperties([
+                    'km' => (int) $data['in_km'], 'return_branch_id' => $returnBranchId,
+                    'returned_at' => $returnedAt->toIso8601String(), 'recorded_at' => now()->toIso8601String(), 'return_time_reason' => $timeReason,
+                ])->log('Viatura devolvida');
 
             return [$c, $warnings];
         }, 3);

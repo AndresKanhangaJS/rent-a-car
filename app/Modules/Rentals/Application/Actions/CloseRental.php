@@ -4,12 +4,15 @@ namespace App\Modules\Rentals\Application\Actions;
 
 use App\Models\User;
 use App\Modules\Identity\Domain\Enums\Permission;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Application\RentalSettlement;
 use App\Modules\Rentals\Domain\Enums\AdjustmentKind;
+use App\Modules\Rentals\Domain\Enums\ChecklistStatus;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
 use App\Modules\Rentals\Domain\Enums\DamageStatus;
 use App\Modules\Rentals\Domain\Models\RentalAdjustment;
+use App\Modules\Rentals\Domain\Models\RentalChecklistMark;
 use App\Modules\Rentals\Domain\Models\RentalContract;
 use App\Modules\Rentals\Domain\Models\RentalDamage;
 use App\Modules\Reservations\Application\Actions\RentalCapacity;
@@ -17,7 +20,7 @@ use App\Modules\Shared\Domain\Money\Amount;
 use Illuminate\Support\Facades\DB;
 
 /**
- * RF-09 / RN-11 / RN-12: avalia danos (gestor), regista ajustes e fecha. Ajustes que reduzem o total ficam limitados
+ * RF-09 / RN-11 / RN-12 / C27: avalia danos e itens em falta por avaliar (gestor), regista ajustes e fecha. Ajustes que reduzem o total ficam limitados
  * à percentagem do papel (tabela de limites de Reservas), excepto para quem aprova (gestor, direcção).
  * Fechado, o total fica fotografado e imutável (RN-15).
  */
@@ -29,7 +32,7 @@ class CloseRental
     ) {}
 
     /**
-     * @param  array{damages?: array<int|string, int>, adjustments?: list<array{kind: string, amount: int, reason: string}>}  $data
+     * @param  array{damages?: array<int|string, int>, checklist?: array<int|string, int>, adjustments?: list<array{kind: string, amount: int, reason: string}>}  $data
      * @return array{0: RentalContract, 1: list<string>}
      */
     public function handle(RentalContract $contract, array $data, User $by, bool $close): array
@@ -37,6 +40,9 @@ class CloseRental
         $approver = $by->hasPermissionTo(Permission::RentalsApprove->value);
         if (($data['damages'] ?? []) !== [] && ! $approver) {
             RentalRules::fail('damages', 'Só o gestor pode avaliar danos.');
+        }
+        if (($data['checklist'] ?? []) !== [] && ! $approver) {
+            RentalRules::fail('checklist', 'Só o gestor pode avaliar itens em falta.');
         }
 
         return DB::transaction(function () use ($contract, $data, $by, $close, $approver) {
@@ -47,6 +53,15 @@ class CloseRental
                 $damage = RentalDamage::query()->withoutGlobalScopes()->where('contract_id', $c->id)->where('stage', 'in')->find((int) $id)
                     ?? RentalRules::fail('damages', 'Dano inexistente neste contrato.');
                 $damage->fill(['amount' => (int) $amount, 'status' => DamageStatus::Assessed, 'assessed_by' => $by->id, 'assessed_at' => now()])->save();
+            }
+            foreach ($data['checklist'] ?? [] as $itemId => $amount) {
+                // Chave composta: actualiza por query (nunca save()).
+                $updated = RentalChecklistMark::query()->where('contract_id', $c->id)->where('item_id', (int) $itemId)->where('stage', 'in')
+                    ->where('present', false)->whereNotNull('status')
+                    ->update(['amount' => (int) $amount, 'status' => ChecklistStatus::Assessed->value, 'assessed_by' => $by->id, 'assessed_at' => now()]);
+                if ($updated === 0) {
+                    RentalRules::fail('checklist', 'Item em falta inexistente neste contrato.');
+                }
             }
 
             $new = array_map(fn (array $a) => [
@@ -76,13 +91,17 @@ class CloseRental
                 if ($c->damages()->withoutGlobalScopes()->where('stage', 'in')->where('status', DamageStatus::Pending)->exists()) {
                     RentalRules::fail('damages', 'Há danos por avaliar.');
                 }
+                if ($c->checklist()->where('stage', 'in')->where('status', ChecklistStatus::Pending->value)->exists()) {
+                    RentalRules::fail('checklist', 'Há itens em falta por avaliar.');
+                }
                 $c->fill(['status' => ContractStatus::Closed, 'closed_at' => now(), 'closed_by' => $by->id]);
             }
             $c->save();
+            event(RentalAmountDue::for($c));
 
-            if ($new !== [] || ($data['damages'] ?? []) !== []) {
+            if ($new !== [] || ($data['damages'] ?? []) !== [] || ($data['checklist'] ?? []) !== []) {
                 activity('rentals')->event('assessed')->causedBy($by)->performedOn($c)
-                    ->withProperties(['damages' => $data['damages'] ?? [], 'adjustments' => array_map(fn ($a) => ['kind' => $a['kind']->value, 'amount' => $a['amount'], 'reason' => $a['reason']], $new)])
+                    ->withProperties(['damages' => $data['damages'] ?? [], 'checklist' => $data['checklist'] ?? [], 'adjustments' => array_map(fn ($a) => ['kind' => $a['kind']->value, 'amount' => $a['amount'], 'reason' => $a['reason']], $new)])
                     ->log('Danos e ajustes registados');
             }
             if ($close) {

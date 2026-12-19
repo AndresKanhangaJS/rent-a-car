@@ -96,10 +96,13 @@ test('demo seeder registers vehicles with history', function () {
     $this->seed();
 
     expect(Vehicle::query()->withoutGlobalScopes()->count())->toBe(36)
-        ->and(DB::table('vehicle_status_changes')->count())->toBe(36)
-        ->and(DB::table('vehicle_odometer_readings')->count())->toBe(36)
+        // Todas as viaturas com histórico do registo (os contratos de demonstração da Fase 5 acrescentam mais linhas).
+        ->and(DB::table('vehicle_status_changes')->distinct()->count('vehicle_id'))->toBe(36)
+        ->and(DB::table('vehicle_odometer_readings')->distinct()->count('vehicle_id'))->toBe(36)
         ->and(User::query()->count())->toBe(7)
         // Reservas de demonstração (Fase 4): confirmadas e pendentes, criadas pelas Actions.
         ->and(DB::table('reservations')->where('status', 'confirmed')->count())->toBeGreaterThan(0)
-        ->and(DB::table('reservations')->where('status', 'pending')->count())->toBeGreaterThan(0);
+        ->and(DB::table('reservations')->where('status', 'pending')->count())->toBeGreaterThan(0)
+        // Contratos de demonstração (Fase 5): um de cada estado por delegação.
+        ->and(DB::table('rental_contracts')->pluck('status')->unique()->sort()->values()->all())->toBe(['active', 'closed', 'open', 'returned']);
 });

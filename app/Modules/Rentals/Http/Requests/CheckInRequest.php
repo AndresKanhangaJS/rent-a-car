@@ -36,6 +36,7 @@ class CheckInRequest extends FormRequest
             'checklist' => $checklist,
             'returned_at' => $this->input('returned_at') === '' ? null : $this->input('returned_at'),
             'status_reason' => $this->input('status_reason') === '' ? null : $this->input('status_reason'),
+            'return_time_reason' => $this->input('return_time_reason') === '' ? null : $this->input('return_time_reason'),
         ]);
     }
 
@@ -57,6 +58,7 @@ class CheckInRequest extends FormRequest
             'in_fuel' => ['required', 'integer', 'min:0', 'max:4'],
             'vehicle_status_id' => ['required', 'integer'],
             'status_reason' => ['nullable', 'string', 'max:500'],
+            'return_time_reason' => ['nullable', 'string', 'max:500'],
             ...self::damageRules(),
             ...self::checklistRules(true),
         ];

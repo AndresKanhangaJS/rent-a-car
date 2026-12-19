@@ -20,11 +20,14 @@ class SaveRentalSettings
                 ?? new BranchRentalSettings(['branch_id' => $data['branch_id']]);
             $settings->fill(['default_return_status_id' => $data['default_return_status_id'], 'fuel_currency' => $data['fuel_currency']])->save();
 
-            $before = BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $data['branch_id'])->pluck('quarter_amount', 'category_id')->all();
+            // C28: cada valor fica com a moeda em que foi gravado.
+            $before = BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $data['branch_id'])->get(['category_id', 'quarter_amount', 'currency'])
+                ->mapWithKeys(fn (BranchFuelRate $r) => [$r->category_id => "{$r->quarter_amount} {$r->currency}"])->all();
             BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $data['branch_id'])->delete();
-            $after = array_filter($data['fuel_rates'], fn (?int $v) => $v !== null && $v > 0);
-            foreach ($after as $categoryId => $amount) {
-                BranchFuelRate::query()->create(['branch_id' => $data['branch_id'], 'category_id' => $categoryId, 'quarter_amount' => $amount]);
+            $after = [];
+            foreach (array_filter($data['fuel_rates'], fn (?int $v) => $v !== null && $v > 0) as $categoryId => $amount) {
+                BranchFuelRate::query()->create(['branch_id' => $data['branch_id'], 'category_id' => $categoryId, 'quarter_amount' => $amount, 'currency' => $data['fuel_currency']]);
+                $after[$categoryId] = "{$amount} {$data['fuel_currency']}";
             }
 
             if ($before != $after) {

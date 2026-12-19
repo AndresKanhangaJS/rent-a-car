@@ -13,8 +13,8 @@ Route::middleware(['web', 'auth', 'verified', 'mfa'])
         Route::post('/', [RentalController::class, 'store'])->middleware('throttle:rentals-write')->name('store');
         Route::post('reservations/{reservation}', [RentalController::class, 'fromReservation'])->whereNumber('reservation')->middleware('throttle:rentals-write')->name('from-reservation');
         Route::get('settings', [RentalSettingsController::class, 'edit'])->name('settings.edit');
-        Route::put('settings', [RentalSettingsController::class, 'update'])->name('settings.update');
-        Route::put('catalog', [RentalSettingsController::class, 'catalog'])->name('catalog.update');
+        Route::put('settings', [RentalSettingsController::class, 'update'])->middleware('throttle:rentals-write')->name('settings.update');
+        Route::put('catalog', [RentalSettingsController::class, 'catalog'])->middleware('throttle:rentals-write')->name('catalog.update');
 
         Route::get('{contract}', [RentalController::class, 'show'])->whereNumber('contract')->name('show');
         Route::get('{contract}/print', [RentalController::class, 'print'])->whereNumber('contract')->name('print');

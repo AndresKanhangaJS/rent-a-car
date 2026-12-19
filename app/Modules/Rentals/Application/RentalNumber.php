@@ -12,15 +12,16 @@ class RentalNumber
     {
         $year = (int) now('Africa/Luanda')->format('Y');
 
+        // Um só statement: reserva o número e bloqueia a linha até ao fim da transacção (sem buracos em rollback).
         DB::statement(
-            'insert into rental_sequences (branch_id, year, last_number) values (?, ?, 0) on duplicate key update last_number = last_number',
+            'insert into rental_sequences (branch_id, year, last_number) values (?, ?, last_insert_id(1)) '
+            .'on duplicate key update last_number = last_insert_id(last_number + 1)',
             [$branchId, $year],
         );
-        $last = (int) DB::table('rental_sequences')->where('branch_id', $branchId)->where('year', $year)->lockForUpdate()->value('last_number');
-        DB::table('rental_sequences')->where('branch_id', $branchId)->where('year', $year)->update(['last_number' => $last + 1]);
+        $next = (int) DB::selectOne('select last_insert_id() as n')->n;
 
         $code = (string) Branch::query()->whereKey($branchId)->value('code');
 
-        return sprintf('%s-CT-%d-%06d', $code, $year, $last + 1);
+        return sprintf('%s-CT-%d-%06d', $code, $year, $next);
     }
 }

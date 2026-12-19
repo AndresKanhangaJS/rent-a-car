@@ -18,11 +18,18 @@ type BranchSettings = {
     default_return_status_id: string;
     fuel_currency: string;
     fuel_rates: Record<string, string>;
+    fuel_rate_currencies: Record<string, string>;
 };
 
 type Catalog = {
     terms_text: string;
-    items: { id: string; name: string; is_active: boolean }[];
+    items: {
+        id: string;
+        name: string;
+        is_active: boolean;
+        reference_amount: string;
+        currency: string;
+    }[];
 };
 
 const DEFAULT = '__default__';
@@ -73,7 +80,9 @@ export default function RentalSettings({
                         currencies={currencies}
                     />
                 )}
-                {catalog && <CatalogForm catalog={catalog} />}
+                {catalog && (
+                    <CatalogForm catalog={catalog} currencies={currencies} />
+                )}
             </div>
         </>
     );
@@ -133,33 +142,54 @@ function BranchForm({
                     Sem valor, o combustível em falta não é cobrado nessa
                     categoria.
                 </p>
-                {categories.map((c) => (
-                    <div
-                        key={c.value}
-                        className="grid items-center gap-2 sm:grid-cols-[1fr_12rem]"
-                    >
-                        <label htmlFor={`rate-${c.value}`} className="text-sm">
-                            {c.label}
-                        </label>
-                        <Input
-                            id={`rate-${c.value}`}
-                            inputMode="decimal"
-                            value={rates[c.value] ?? ''}
-                            aria-invalid={!!errors[`fuel_rates.${c.value}`]}
-                            onChange={(e) =>
-                                setRates((r) => ({
-                                    ...r,
-                                    [c.value]: e.target.value,
-                                }))
-                            }
-                        />
-                        {errors[`fuel_rates.${c.value}`] && (
-                            <p className="text-sm text-destructive sm:col-span-2">
-                                {errors[`fuel_rates.${c.value}`]}
-                            </p>
-                        )}
-                    </div>
-                ))}
+                {categories.map((c) => {
+                    const stored = settings.fuel_rate_currencies[c.value];
+
+                    return (
+                        <div
+                            key={c.value}
+                            className="grid items-center gap-2 sm:grid-cols-[1fr_12rem]"
+                        >
+                            <label
+                                htmlFor={`rate-${c.value}`}
+                                className="text-sm"
+                            >
+                                {c.label}
+                            </label>
+                            <Input
+                                id={`rate-${c.value}`}
+                                inputMode="decimal"
+                                value={rates[c.value] ?? ''}
+                                aria-invalid={!!errors[`fuel_rates.${c.value}`]}
+                                onChange={(e) =>
+                                    setRates((r) => ({
+                                        ...r,
+                                        [c.value]: e.target.value,
+                                    }))
+                                }
+                            />
+                            {stored &&
+                                stored !== currency &&
+                                rates[c.value] && (
+                                    <p className="rounded-lg bg-warning/15 p-2 text-sm sm:col-span-2">
+                                        Este valor foi gravado em {stored}.
+                                        Reveja-o: ao guardar passa a valer em{' '}
+                                        {currency}.
+                                    </p>
+                                )}
+                            {errors[`fuel_rates.${c.value}`] && (
+                                <p className="text-sm text-destructive sm:col-span-2">
+                                    {errors[`fuel_rates.${c.value}`]}
+                                </p>
+                            )}
+                        </div>
+                    );
+                })}
+                {errors.fuel_rates && (
+                    <p className="text-sm text-destructive">
+                        {errors.fuel_rates}
+                    </p>
+                )}
             </div>
             <div>
                 <Button
@@ -191,7 +221,13 @@ function BranchForm({
     );
 }
 
-function CatalogForm({ catalog }: { catalog: Catalog }) {
+function CatalogForm({
+    catalog,
+    currencies,
+}: {
+    catalog: Catalog;
+    currencies: Option[];
+}) {
     const [terms, setTerms] = useState(catalog.terms_text);
     const [items, setItems] = useState(catalog.items);
     const [errors, setErrors] = useState<Record<string, string>>({});
@@ -218,7 +254,9 @@ function CatalogForm({ catalog }: { catalog: Catalog }) {
             <div className="grid gap-2">
                 <h3 className="text-sm font-medium">Lista de verificação</h3>
                 <p className="text-xs text-muted-foreground">
-                    Os itens não se apagam: desactive os que já não se usam.
+                    Os itens não se apagam: desactive os que já não se usam. O
+                    valor de referência é cobrado quando o item falta na
+                    devolução; valores acima dele ficam por avaliar pelo gestor.
                 </p>
                 {items.map((item, i) => (
                     <div key={item.id || `new-${i}`} className="grid gap-1">
@@ -256,11 +294,55 @@ function CatalogForm({ catalog }: { catalog: Catalog }) {
                                 Activo
                             </label>
                         </div>
-                        {errors[`items.${i}.name`] && (
-                            <p className="text-sm text-destructive">
-                                {errors[`items.${i}.name`]}
-                            </p>
-                        )}
+                        <div className="flex items-center gap-3">
+                            <Input
+                                aria-label={`Valor de referência de ${item.name || 'novo item'}`}
+                                inputMode="decimal"
+                                placeholder="Valor de referência (opcional)"
+                                value={item.reference_amount}
+                                onChange={(e) =>
+                                    setItems((all) =>
+                                        all.map((x, j) =>
+                                            j === i
+                                                ? {
+                                                      ...x,
+                                                      reference_amount:
+                                                          e.target.value,
+                                                  }
+                                                : x,
+                                        ),
+                                    )
+                                }
+                            />
+                            <div className="w-32 shrink-0">
+                                <SimpleSelect
+                                    id={`item-currency-${i}`}
+                                    label="Moeda"
+                                    value={item.currency}
+                                    options={currencies}
+                                    onChange={(v) =>
+                                        setItems((all) =>
+                                            all.map((x, j) =>
+                                                j === i
+                                                    ? { ...x, currency: v }
+                                                    : x,
+                                            ),
+                                        )
+                                    }
+                                />
+                            </div>
+                        </div>
+                        {[
+                            errors[`items.${i}.name`],
+                            errors[`items.${i}.reference_amount`],
+                            errors[`items.${i}.currency`],
+                        ]
+                            .filter(Boolean)
+                            .map((e) => (
+                                <p key={e} className="text-sm text-destructive">
+                                    {e}
+                                </p>
+                            ))}
                     </div>
                 ))}
                 <Button
@@ -269,7 +351,13 @@ function CatalogForm({ catalog }: { catalog: Catalog }) {
                     onClick={() =>
                         setItems((all) => [
                             ...all,
-                            { id: '', name: '', is_active: true },
+                            {
+                                id: '',
+                                name: '',
+                                is_active: true,
+                                reference_amount: '',
+                                currency: 'AOA',
+                            },
                         ])
                     }
                 >

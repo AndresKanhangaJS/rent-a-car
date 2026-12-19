@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import RentalActionController from '@/actions/App/Modules/Rentals/Http/Controllers/RentalActionController';
 import { Field } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
+import { CustomerBalanceNotice } from '@/components/payments/customer-balance-notice';
+import type { CustomerBalance } from '@/components/payments/customer-balance-notice';
 import {
     ChecklistEditor,
     DamagesEditor,
@@ -55,8 +57,10 @@ export default function RentalCheckOut({
     checklist,
     damageOptions,
     depositMethods,
+    customerBalance,
     decimals,
 }: {
+    customerBalance: CustomerBalance[] | null;
     contract: Contract;
     drivers: Option[];
     eligibility: Eligibility | null;
@@ -146,6 +150,13 @@ export default function RentalCheckOut({
                         {firstError}
                     </p>
                 )}
+                {customerBalance && (
+                    <CustomerBalanceNotice
+                        balance={customerBalance}
+                        decimals={decimals}
+                    />
+                )}
+
                 {eligibility &&
                     (eligibility.reasons.length > 0 ||
                         eligibility.warnings.length > 0) && (

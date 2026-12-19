@@ -63,7 +63,8 @@ class OpenRental
      */
     private function fromReservation(int $reservationId, int $branchId): array
     {
-        $r = $this->reservations->handle($reservationId, $branchId)
+        // Bloqueia a reserva: dois pedidos simultâneos não abrem dois contratos (o índice único é a última defesa).
+        $r = $this->reservations->handle($reservationId, $branchId, lock: true)
             ?? RentalRules::fail('reservation', 'Esta reserva não pode dar origem a um contrato.');
 
         $open = RentalContract::query()->withoutGlobalScopes()->where('reservation_id', $reservationId)

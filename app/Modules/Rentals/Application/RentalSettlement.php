@@ -4,10 +4,11 @@ namespace App\Modules\Rentals\Application;
 
 use App\Modules\Pricing\Application\Actions\SettleRental;
 use App\Modules\Rentals\Domain\Enums\AdjustmentKind;
+use App\Modules\Rentals\Domain\Enums\ChecklistStatus;
 use App\Modules\Rentals\Domain\Enums\DamageStatus;
 use App\Modules\Rentals\Domain\Models\BranchFuelRate;
-use App\Modules\Rentals\Domain\Models\BranchRentalSettings;
 use App\Modules\Rentals\Domain\Models\RentalChecklistItem;
+use App\Modules\Rentals\Domain\Models\RentalChecklistMark;
 use App\Modules\Rentals\Domain\Models\RentalContract;
 use App\Modules\Shared\Domain\Money\Amount;
 use Carbon\CarbonInterface;
@@ -23,7 +24,7 @@ class RentalSettlement
     /**
      * `$override`: dados ainda não gravados (pré-visualização do check-in ou do fecho).
      *
-     * @param  array{in_km?: int, in_fuel?: int, returned_at?: CarbonInterface, checklist?: array<int, array{present: bool, amount: int|null}>, damages?: array<int, int>, adjustments?: list<array{kind: AdjustmentKind, amount: int}>}  $override
+     * @param  array{in_km?: int, in_fuel?: int, returned_at?: CarbonInterface, checklist?: array<int, array{present: bool, amount: int|null, status: ChecklistStatus|null}>, damages?: array<int, int>, adjustments?: list<array{kind: AdjustmentKind, amount: int}>}  $override
      * @return array{settlement: array<string, mixed>, warnings: list<string>}
      */
     public function handle(RentalContract $c, array $override = []): array
@@ -38,22 +39,28 @@ class RentalSettlement
         // C1: combustível em falta.
         $missing = max(0, (int) $c->out_fuel - (int) $inFuel);
         if ($missing > 0) {
-            $rate = BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $c->branch_id)->where('category_id', $c->category_id)->value('quarter_amount');
-            $currency = BranchRentalSettings::forBranch($c->branch_id)->fuel_currency;
-            if ($rate === null || $currency !== $c->currency) {
+            // C28: só se cobra quando o valor está na moeda do contrato.
+            $rate = BranchFuelRate::query()->withoutGlobalScopes()->where('branch_id', $c->branch_id)->where('category_id', $c->category_id)->first(['quarter_amount', 'currency']);
+            if ($rate === null || $rate->currency !== $c->currency) {
                 $warnings[] = 'Combustível em falta sem valor configurado para esta categoria e moeda: não foi cobrado.';
             } else {
-                $charges[] = ['type' => 'fuel', 'description' => "Combustível em falta ({$missing}/4 de depósito)", 'quantity' => $missing, 'unit_amount' => (int) $rate, 'amount' => Amount::mul($missing, (int) $rate)];
+                $charges[] = ['type' => 'fuel', 'description' => "Combustível em falta ({$missing}/4 de depósito)", 'quantity' => $missing, 'unit_amount' => $rate->quarter_amount, 'amount' => Amount::mul($missing, $rate->quarter_amount)];
             }
         }
 
-        // C11: itens da lista de verificação em falta na devolução, com valor.
+        // C11 / C27: itens em falta na devolução; os «por avaliar» só contam depois de avaliados.
         $checklist = $override['checklist'] ?? $c->checklist()->where('stage', 'in')->get()
-            ->mapWithKeys(fn ($m) => [$m->item_id => ['present' => $m->present, 'amount' => $m->amount]])->all();
+            ->mapWithKeys(fn (RentalChecklistMark $m) => [$m->item_id => ['present' => $m->present, 'amount' => $m->amount, 'status' => $m->status]])->all();
         $names = RentalChecklistItem::query()->pluck('name', 'id');
         foreach ($checklist as $itemId => $mark) {
-            if (! $mark['present'] && ($mark['amount'] ?? 0) > 0) {
-                $charges[] = ['type' => 'checklist', 'description' => 'Em falta: '.($names[$itemId] ?? 'item'), 'amount' => (int) $mark['amount']];
+            if ($mark['present'] || $mark['status'] === null || (int) $mark['amount'] <= 0) {
+                continue;
+            }
+            $name = $names[$itemId] ?? 'item';
+            if ($mark['status']->charged()) {
+                $charges[] = ['type' => 'checklist', 'description' => "Em falta: {$name}", 'amount' => (int) $mark['amount']];
+            } else {
+                $warnings[] = "Em falta: {$name}. O valor fica por avaliar pelo gestor.";
             }
         }
 

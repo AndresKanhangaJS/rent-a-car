@@ -11,6 +11,7 @@ use App\Modules\Fleet\Application\Actions\ReservableFleet;
 use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Organization\Application\BranchAccess;
 use App\Modules\Organization\Domain\Models\Branch;
+use App\Modules\Payments\Application\Actions\DocumentBalance;
 use App\Modules\Pricing\Application\Actions\BranchExtras;
 use App\Modules\Reservations\Application\Actions\CancelReservation;
 use App\Modules\Reservations\Application\Actions\SaveReservation;
@@ -170,6 +171,8 @@ class ReservationController extends Controller
             'cancelPenalty' => $open ? $cancel->preview($r) : null,
             'vehicles' => $vehicles,
             'history' => $history,
+            // Pagamentos Y4: pré-pagamento e penalização (só para quem vê pagamentos).
+            'payments' => $user->hasPermissionTo(Permission::PaymentsView->value) ? ['accounts' => app(DocumentBalance::class)->forReservation($r->id)] : null,
             'decimals' => $this->extras->decimals(),
             'can' => [
                 'update' => $open && $user->can('update', $r),

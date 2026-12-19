@@ -5,13 +5,14 @@ namespace App\Modules\Rentals\Application\Actions;
 use App\Models\User;
 use App\Modules\Identity\Domain\Enums\Permission;
 use App\Modules\Pricing\Application\Actions\QuotePrice;
+use App\Modules\Rentals\Application\Events\RentalAmountDue;
+use App\Modules\Rentals\Application\RentalLocking;
 use App\Modules\Rentals\Application\RentalRules;
 use App\Modules\Rentals\Domain\Enums\ContractStatus;
 use App\Modules\Rentals\Domain\Models\RentalContract;
 use App\Modules\Rentals\Domain\Models\RentalExtension;
 use App\Modules\Reservations\Application\Actions\RentalCapacity;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Facades\DB;
 
 /**
  * RF-05 / RN-14 / C4: prolonga a devolução prevista. Exige a viatura livre no novo período; o preço recalcula-se para
@@ -23,13 +24,18 @@ class ExtendRental
     public function __construct(
         private readonly RentalCapacity $capacity,
         private readonly QuotePrice $quotes,
+        private readonly RentalLocking $locking,
     ) {}
 
     public function handle(RentalContract $contract, CarbonImmutable $newReturn, User $by): RentalContract
     {
-        return DB::transaction(function () use ($contract, $newReturn, $by) {
-            $this->capacity->lock($contract->branch_id, [$contract->category_id]);
+        $categories = fn () => [(int) RentalContract::query()->withoutGlobalScopes()->whereKey($contract->id)->value('category_id')];
+
+        return $this->locking->run($contract->branch_id, $categories, function (array $locked) use ($contract, $newReturn, $by) {
             $c = RentalContract::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($contract->id);
+            if ($c->category_id !== $locked[0]) {
+                return null; // trocada entretanto para outra categoria
+            }
             RentalRules::assertStatus($c, ContractStatus::Active);
 
             if ($newReturn->lessThanOrEqualTo($c->expected_return_at) || $newReturn->lessThanOrEqualTo(now())) {
@@ -64,12 +70,13 @@ class ExtendRental
             ]);
 
             $c->fill(['expected_return_at' => $newReturn, 'quote' => $cheaper ? $old : $new])->save();
+            event(RentalAmountDue::for($c));
 
             activity('rentals')->event('extended')->causedBy($by)->performedOn($c)
                 ->withProperties(['new_return_at' => $newReturn->toIso8601String(), 'kept_previous_price' => $cheaper])->log('Contrato prolongado');
 
             return $c;
-        }, 3);
+        }, 'expected_return_at');
     }
 
     /**
